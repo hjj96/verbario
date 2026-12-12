@@ -117,4 +117,11 @@
 "hx11":{"sig":"hook0 master","spare":[]},
 "hd07":{"sig":"gate press2","spare":[]},
 "rv13":{"sig":"hook0 hook1","spare":["h0"]},
-"hd20":{"sig":"master press3","spare":[]}}
+"hd20":{"sig":"master press3","spare":[]},
+"ho2":{"sig":"gate hoop0 pad0","spare":[]},
+"ho1":{"sig":"gate hoop0","spare":[]},
+"gp1":{"sig":"grip0","spare":[]},
+"wg1":{"sig":"wing","spare":[]},
+"sd1":{"sig":"sand0","spare":[]},
+"sn1":{"sig":"curtain","spare":[]},
+"pn1":{"sig":"blade knock0 knock1 knock2 knock3 press1","spare":[]}}

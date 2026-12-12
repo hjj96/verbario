@@ -45,7 +45,7 @@ const fs = require('fs'), path = require('path');
         })();
       }), [sol, at]);
       await page.waitForTimeout(120);
-      const c = sp.clip || [0, 84, 400, 600];
+      const c = (sp.clips && sp.clips[sp.at.indexOf(at)]) || sp.clip || [0, 84, 400, 600];
       const a = await page.evaluate(([x, y]) => window.__niti.toScreen(x, y), [c[0], c[1]]);
       const b = await page.evaluate(([x, y]) => window.__niti.toScreen(x, y), [c[0] + c[2], c[1] + c[3]]);
       const t = await page.evaluate(() => window.__niti.world.t);
@@ -76,7 +76,7 @@ const fs = require('fs'), path = require('path');
     }
   }
   const sheet = await browser.newPage({ viewport: { width: 1240, height: 400 } });
-  const H = 300;
+  const H = +(process.env.SHOT_H || 300);
   const cell = (s) => '<div><img src="' + s.src + '" style="height:' + H + 'px;width:' + Math.round((H * s.w) / s.h) + 'px;display:block"><div style="margin-top:3px">' + s.label + '</div></div>';
   if (spec.some((sp) => sp.title)) {
     // one row for each scene, with its title on the left

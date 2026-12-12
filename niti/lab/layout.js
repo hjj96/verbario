@@ -269,6 +269,15 @@ function check(lv) {
     const standsOn = (Pn, P) => Pn.kind === 'pin' && P.pl && segSeg(Pn.foot[0], Pn.foot[1], Pn.foot[0], Pn.foot[1], P.pl.x1, P.pl.y1, P.pl.x2, P.pl.y2) < P.pl.r + 2;
     if (standsOn(A, B) || standsOn(B, A)) continue;
     if (A.cur != null && B.cur != null && A.cur === B.cur) continue;
+    // a spark may hide behind a screen (it is drawn under the cloth) and show once the screen is folded aside: clear of
+    // the rail and of the band where the folds gather
+    const behind = (Sp, Cu) => {
+      if (Sp.kind !== 'spark' || Cu.kind !== 'curtain' || !lv.sparks[Sp.i] || !w.curtains[Cu.i]) return false;
+      const c = w.curtains[Cu.i], s = lv.sparks[Sp.i], band = (c.n - 1) * c.bunch + 12;
+      const inBand = c.side > 0 ? s[0] > c.x2 - band : s[0] < c.x1 + band;
+      return !inBand && s[1] > c.y1 + 12 && s[1] < c.y2;
+    };
+    if (behind(A, B) || behind(B, A)) continue;
     // a pair of shears: its rod, its handles and its blades are one thing
     const ownSnip = (P, Q) => P.snip != null && ((Q.snip === P.snip) || (Q.kind === 'blade' && Q.b && Q.b.rig === P.snip));
     if (ownSnip(A, B) || ownSnip(B, A)) continue;
@@ -285,6 +294,9 @@ function check(lv) {
     // a puppet standing on a hanging beam presses into it a little under her weight
     const onBeam = (Pp, Q) => Pp.kind === 'puppet' && Q.kind === 'plank' && w.planks[Q.i] && w.planks[Q.i].free && d > -3;
     if (d < req && (onBeam(A, B) || onBeam(B, A))) continue;
+    // a sandbag may rest on its shelf by design (a counterweight waiting to be lifted)
+    const onShelf = (Wt, P) => Wt.kind === 'weight' && P.kind === 'ledge' && P.pl && !P.pl.plate && Math.abs(P.pl.y1 - P.pl.y2) < 1 && w.weights[Wt.i] && w.weights[Wt.i].y < P.pl.y1 && d > -2;
+    if (d < req && (onShelf(A, B) || onShelf(B, A))) continue;
     if (d < req) bad.push({ a: A.kind + A.i, b: B.kind + B.i, gap: +d.toFixed(1), need: req });
   }
   (lv.pools || []).forEach((q, k) => {

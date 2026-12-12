@@ -45,6 +45,8 @@ function runSig(lv, sol) {
     if (w.allSafe() && acts.every((a) => a.done)) break;
   }
   if ((w.curtains || []).some((c) => c.g > 0.5)) sig.add('curtain');
+  // a sandbag that has lost a good part of its sand on the way
+  (w.weights || []).forEach((q, k) => { if (q.sand && q.m0 - q.m > 2) sig.add('sand' + k); });
   return { safe: w.allSafe(), sig: [...sig].sort().join(' '), empty };
 }
 const far = 5000;
