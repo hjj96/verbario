@@ -365,17 +365,6 @@
       }
       return h;
     });
-    // a little curtain: { x1, x2, y1, y2, side, n }: cloth hung from a rail at y1 between x1 and x2, down to y2, in n folds
-    // that stop whatever runs into them; a white ring (a handle with curtain: k) gathers it towards side ('l' or 'r')
-    this.curtains = (level.curtains || []).map((d, i) => {
-      const n = d.n || 6, c = { id: i, x1: d.x1, x2: d.x2, y1: d.y1, y2: d.y2, side: d.side === 'l' ? -1 : 1, n, bunch: d.bunch || 3.2, g: 0, folds: [] };
-      for (let k = 0; k < n; k++) {
-        const pl = makePlatform([d.x1, d.y1 + 3, d.x1, d.y2], this.platforms.length);
-        pl.fold = i; pl.r = 3; pl.mu = 0.9; this.platforms.push(pl); c.folds.push(pl.idx);
-      }
-      return c;
-    });
-    for (const c of this.curtains) this.placeCurtain(c, 0, true);
     // hook: [x, y, anchorX?, anchorY?] - a red hook hanging on its own string from the bar (or pinned when no anchor)
     // a carriage the player leads by its white ring has a state of its own: each world keeps its own copy of it
     this.rigs = (level.rigs || []).map((r) => (r.t === 'car' ? Object.assign({}, r, { x: r.x0, target: r.x0, moving: false }) : r));
@@ -454,7 +443,7 @@
     this.handles = (level.handles || []).map((h, i) => {
       const notches = h.notches || [0, h.max || 110], gaps = notches.slice(1).map((n, k) => Math.abs(n - notches[k])).filter((d) => d > 0);
       // a winch turns a quarter round for each mark: step is the rope one quarter winds
-      return { id: i, kind: h.kind || 'ring', x: h.x, y: h.y, sx: h.sx, sy: h.sy, pipe: h.pipe, strings: h.strings || [], pool: h.pool, curtain: h.curtain, max: h.max || 110, notches, step: h.step || (gaps.length ? Math.min(...gaps) : 25), pull: 0, target: 0, v: h.v || (h.kind === 'valve' ? 46 : 150), moving: false };
+      return { id: i, kind: h.kind || 'ring', x: h.x, y: h.y, sx: h.sx, sy: h.sy, pipe: h.pipe, strings: h.strings || [], pool: h.pool, max: h.max || 110, notches, step: h.step || (gaps.length ? Math.min(...gaps) : 25), pull: 0, target: 0, v: h.v || (h.kind === 'valve' ? 46 : 150), moving: false };
     });
     for (const h of this.handles) for (const k of h.strings) { const st = this.strings[k]; if (st) { st.len0 = st.len; st.handle = h.id; } }
     // a pool with a valve can still rise or fall: a puppet waiting in it waits for the water, she is not stuck
@@ -881,7 +870,7 @@
         let vx = p.x[i] - p.px[i], vy = p.y[i] - p.py[i];
         // friction acts on the velocity relative to the surface (a seesaw moves)
         let sx = 0, sy = 0;
-        if (pl && (pl.mover || pl.fold != null)) { sx = pl.vx; sy = pl.vy; }
+        if (pl && pl.mover) { sx = pl.vx; sy = pl.vy; }
         else if (pl && pl.hv) {
           // a gold string moves most at its bend, not at all at its pegs
           const u = clamp(((p.x[i] - pl.x1) * pl.dx + (p.y[i] - pl.y1) * pl.dy) * pl.invL2, 0, 1);
@@ -1316,7 +1305,7 @@
     for (let k = 0; k < c.n; k++) { if (c.x[k] < x0) x0 = c.x[k]; if (c.x[k] > x1) x1 = c.x[k]; if (c.y[k] < y0) y0 = c.y[k]; if (c.y[k] > y1) y1 = c.y[k]; }
     const R = 1.4;
     for (const pl of this.platforms) {
-      if (pl.off || pl.rim != null || pl.fold != null) continue;
+      if (pl.off || pl.rim != null) continue;
       const m = pl.r + R;
       if (Math.max(pl.x1, pl.x2) + m < x0 || Math.min(pl.x1, pl.x2) - m > x1 || Math.max(pl.y1, pl.y2) + m < y0 || Math.min(pl.y1, pl.y2) - m > y1) continue;
       const vx = pl.x2 - pl.x1, vy = pl.y2 - pl.y1, L2 = vx * vx + vy * vy || 1e-9;
@@ -2211,24 +2200,6 @@
     w.leak = true; w.leakT = this.t;
     this.events.push({ type: 'leak', weight: k, x: w.x, y: w.y });
   };
-  // the folds of a curtain, gathered by g (0 spread out .. 1 bunched at its side)
-  World.prototype.placeCurtain = function (c, g, first) {
-    c.g = g;
-    const n = c.n, full = (c.x2 - c.x1) / (n - 1), sp = full + (c.bunch - full) * g;
-    for (let k = 0; k < n; k++) {
-      const pl = this.platforms[c.folds[k]], x = c.side > 0 ? c.x2 - (n - 1 - k) * sp : c.x1 + k * sp, x0 = pl.x1;
-      setSeg(pl, x, c.y1 + 3, x, c.y2, 1, 0);
-      pl.vx = first ? 0 : x - x0; pl.vy = 0;
-    }
-  };
-  World.prototype.moveCurtains = function () {
-    for (const c of this.curtains) {
-      let g = 0;
-      for (const h of this.handles) if (h.curtain === c.id) g = Math.max(g, h.pull / (h.max || 1));
-      if (Math.abs(g - c.g) > 1e-9) this.placeCurtain(c, clamp(g, 0, 1), false);
-      else for (const k of c.folds) this.platforms[k].vx = 0;
-    }
-  };
   // the wings: a free puppet (with whoever holds her hand) or a free sandbag that has gone off one side, between the
   // wings' heights, is put back in behind the other side, as fast as it went
   World.prototype.wingsWrap = function () {
@@ -2276,7 +2247,6 @@
   World.prototype.step = function () {
     if (this.status === 'won') return;
     if (this.handles.length) this.moveHandles();
-    if (this.curtains.length) this.moveCurtains();
     if (this.harps.length) this.moveHarps();
     if (this.cars) this.moveCars();
     this.moveRigs(this.t + DT);

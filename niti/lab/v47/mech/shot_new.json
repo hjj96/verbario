@@ -2,6 +2,5 @@
  {"scene":"../lv/wg1.json","title":"wg1 Wings","at":[0.2,1.45,2.0],"clip":[0,84,400,676]},
  {"scene":"../lv/gp1.json","title":"gp1 Hand","at":[0.2,2.3,4.3],"clip":[0,84,400,676]},
  {"scene":"../lv/pn1.json","title":"pn1 Skittles","at":[0.2,3.45,4.3],"clip":[0,84,400,676]},
- {"scene":"../lv/sd1.json","title":"sd1 Sand","at":[0.2,3.0,4.95],"clip":[0,84,400,676]},
- {"scene":"../lv/sn1.json","title":"sn1 Screen","at":[0.15,0.75,1.55],"clip":[0,84,400,676]}
+ {"scene":"../lv/sd1.json","title":"sd1 Sand","at":[0.2,3.0,4.95],"clip":[0,84,400,676]}
 ]

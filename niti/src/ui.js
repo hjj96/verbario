@@ -461,15 +461,6 @@
       },
       // the plug of a sandbag pops out
       pop(x) { if (!ac) return; tone(900, 0, 0.06, 'sine', 0.1, 1500, x, 0.2); tone(1800, 0.01, 0.03, 'triangle', 0.03, null, x, 0.2); },
-      // a little curtain drawn along its rail: a short soft swish of cloth
-      swish(x) {
-        if (!ac || !steady) return;
-        const t = ac.currentTime, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-        src.buffer = steady; src.loop = true; f.type = 'bandpass'; f.Q.value = 0.8;
-        f.frequency.setValueAtTime(700, t); f.frequency.exponentialRampToValueAtTime(1500, t + 0.3);
-        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.1); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
-        src.connect(f); f.connect(g); out(g, x, 0.35); src.start(t); src.stop(t + 0.45);
-      },
       // sand running out of a bag: a fine hiss for as long as it runs
       trickle(on) {
         if (!ac || !steady) return;
@@ -684,12 +675,11 @@
     const fo = w.fans.length ? Uint8Array.from(w.fans.map((f) => (f.on ? 1 : 0))) : null;
     const hp = w.harps.length ? Float32Array.from(w.harps.map((h) => h.depth)) : null;
     const cx = w.cars ? Float32Array.from(w.rigs.map((r) => (r.t === 'car' ? r.x : 0))) : null;
-    // the new things: skittles, how far each little curtain is drawn, which hoops are lit, what each sandbag weighs
+    // the new things: skittles, which hoops are lit, what each sandbag weighs
     const pn = w.pins.length ? Float32Array.from(w.pins.flatMap((q) => [q.ax, q.ay, q.bx, q.by])) : null;
-    const cg = w.curtains.length ? Float32Array.from(w.curtains.map((c) => c.g)) : null;
     const ho = w.hoops.length ? Uint8Array.from(w.hoops.map((h) => (h.done ? 1 : 0))) : null;
     const wm = w.weights.some((q) => q.sand) ? Float32Array.from(w.weights.map((q) => q.m)) : null;
-    return { t: w.t, pos, meta, alive, hooks, sparks, wts, pk, pls, hd, cn, fo, hp, cx, pn, cg, ho, wm };
+    return { t: w.t, pos, meta, alive, hooks, sparks, wts, pk, pls, hd, cn, fo, hp, cx, pn, ho, wm };
   }
   // static description of a string, enough to redraw it from any recorded frame
   function stringInfo(s, w) {
@@ -1943,7 +1933,7 @@
     const chains = slideChainsOf(world), T = world.t, segs = [];
     if (world.hasPlates) drawLinks();
     for (const pl of world.platforms) {
-      if (pl.harp != null || pl.pad || pl.plate || pl.slide || pl.inChain || pl.rim != null || pl.fold != null) continue;
+      if (pl.harp != null || pl.pad || pl.plate || pl.slide || pl.inChain || pl.rim != null) continue;
       if (pl.gate) { const sh = gateShown(pl, T); if (sh > 0.01) segs.push([pl.x1, pl.y1, pl.x1 + (pl.x2 - pl.x1) * sh, pl.y1 + (pl.y2 - pl.y1) * sh, pl.r * 2]); continue; }
       segs.push([pl.x1, pl.y1, pl.x2, pl.y2, pl.r * 2]);
     }
@@ -1962,7 +1952,7 @@
     if (slideFor === w) return slideChains;
     const segs = w.platforms.filter((q) => q.slide && q.harp == null), used = new Set(), chains = [];
     // plain ledges that a slope runs into end to end are drawn as part of its curve, so the joint is rounded too
-    const plain = w.platforms.filter((q) => !q.slide && q.harp == null && !q.gate && !q.plate && !q.pad && !q.mover && q.rim == null && q.fold == null);
+    const plain = w.platforms.filter((q) => !q.slide && q.harp == null && !q.gate && !q.plate && !q.pad && !q.mover && q.rim == null);
     for (const q of plain) q.inChain = false;
     const near = (a, x, y) => Math.hypot(a[0] - x, a[1] - y) < 3;
     for (const sg of segs) {
@@ -2538,21 +2528,10 @@
       const pull = pulls ? pulls[k] : h.pull, ry = h.y + pull;
       if (h.kind === 'winch') { drawWinch(h, k, pull); return; }
       if (h.kind === 'valve') { drawValve(h, k, pull); return; }
-      const cu = h.curtain != null ? world.curtains[h.curtain] : null;
-      if (cu) {
-        // a ring that draws a little curtain: its cord comes out of the end of the rail, over a wheel that hangs from the
-        // bar at the height of the rail, and down to the ring
-        const cx = cu.side > 0 ? cu.x2 + 4 : cu.x1 - 4;
-        ctx.strokeStyle = COL.bar; ctx.lineWidth = 3; line(h.x, BAR, h.x, cu.y1);
-        ctx.strokeStyle = COL.cable; ctx.lineWidth = 2; line(cx, cu.y1, h.x, cu.y1);
-        ctx.fillStyle = litAt(h.x, cu.y1); ctx.beginPath(); ctx.arc(h.x, cu.y1, 5, 0, PI2); ctx.fill();
-        ctx.fillStyle = COL.faint; ctx.beginPath(); ctx.arc(h.x, cu.y1, 1.6, 0, PI2); ctx.fill();
-      } else {
-        const xs = h.strings.map((i) => world.strings[i]).filter(Boolean).map((st) => st.A.x).concat([h.x]);
-        ctx.strokeStyle = COL.cable; ctx.lineWidth = 2; line(Math.min(...xs), BAR + 1.5, Math.max(...xs), BAR + 1.5);
-        for (const i of h.strings) { const st = world.strings[i]; if (st) drawWheel(st.A.x, BAR - 6); }
-        drawWheel(h.x, BAR - 6);
-      }
+      const xs = h.strings.map((i) => world.strings[i]).filter(Boolean).map((st) => st.A.x).concat([h.x]);
+      ctx.strokeStyle = COL.cable; ctx.lineWidth = 2; line(Math.min(...xs), BAR + 1.5, Math.max(...xs), BAR + 1.5);
+      for (const i of h.strings) { const st = world.strings[i]; if (st) drawWheel(st.A.x, BAR - 6); }
+      drawWheel(h.x, BAR - 6);
       // the marks it clicks into: grey dots beside its way down
       ctx.fillStyle = COL.thing;
       for (const n of h.notches) { ctx.beginPath(); ctx.arc(h.x - 10, h.y + n, 2.1, 0, PI2); ctx.fill(); }
@@ -2561,7 +2540,7 @@
         const n = nextNotch(h, pull);
         if (n != null && h.y + n - (ry + 10) > 3) { ctx.strokeStyle = COL.bar; ctx.lineWidth = 2.4; line(h.x, ry + 10, h.x, h.y + n); }
       }
-      ctx.strokeStyle = COL.cable; ctx.lineWidth = 2; line(h.x, cu ? cu.y1 + 5 : BAR + 2, h.x, ry - 7);
+      ctx.strokeStyle = COL.cable; ctx.lineWidth = 2; line(h.x, BAR + 2, h.x, ry - 7);
       const gb = [...grabs.values()].find((g) => g.k === k);
       if (gb) {
         ctx.fillStyle = 'rgba(242,238,236,0.14)'; ctx.beginPath(); ctx.arc(h.x, ry, 13, 0, PI2); ctx.fill();
@@ -2572,7 +2551,7 @@
     });
   }
 
-  // ---------- the circus: hoops, skittles, a little curtain, the wings, hands that hold each other ----------
+  // ---------- the circus: hoops, skittles, the wings, hands that hold each other ----------
   // a hoop seen edge on: a thin ring standing across the stage, its two knobs where it crosses the stage line. The half
   // behind her is drawn before the puppets and the half in front after them, so that she flies through it. Grey, wound
   // with dark tape; flown through, it lights up white as a pressed plate does, and stays lit
@@ -2709,67 +2688,8 @@
     B: { prof: PIN_B, zones: [[-0.1, 1.1, IVORY], [0.17, 0.215, GRAPHITE], [0.585, 0.898, GRAPHITE]] },
     C: { prof: PIN_A, zones: [[-0.1, 1.1, LACQUER], [0.588, 0.618, IVORY], [0.638, 0.652, IVORY]], streak: [236, 230, 216] },
   };
-  // a folding screen: hard panels hinged at its folds, hung from the rail. Folded up, each panel turns: the ones that face
-  // the lamp are lighter, the others darker, the more so the further it is folded; a fold that comes towards us catches the
-  // light along it, one that goes away is a dark crease. Its bottom lags a little behind its top as it goes
-  const SCREEN_LOOKS = {
-    S1: { base: [140, 137, 132], up: 0.14, down: 0.46 },
-    S2: { base: [186, 181, 172], up: 0.05, down: 0.3, wood: [62, 59, 56] },
-    S3: { base: [112, 108, 103], up: 0.12, down: 0.44, inset: true },
-  };
-  // the looks in use: of the three of each offered, the ivory bowling pin and the screen with sunk panels
-  const PIN_LOOK = PIN_LOOKS.A, SCREEN_LOOK = SCREEN_LOOKS.S3;
-  const toneOf = (c, f) => [Math.round(clamp(c[0] * f, 0, 255)), Math.round(clamp(c[1] * f, 0, 255)), Math.round(clamp(c[2] * f, 0, 255))];
-  function screenPanels(xs, sw, y1, y2, x1, x2, k, look) {
-    const n = xs.length, top = y1 + 1.6, bot = y2 + 2.6, hh = bot - top, P = Math.max(1, Math.abs(x2 - x1) / (n - 1)) / 0.9;
-    const X = (j, y) => xs[j] + sw[j] * 0.5 * ((y - top) / hh);
-    const quad = (j, ya, yb, ia, ib) => {
-      ctx.beginPath(); ctx.moveTo(X(j, ya) + ia, ya); ctx.lineTo(X(j + 1, ya) - ib, ya); ctx.lineTo(X(j + 1, yb) - ib, yb); ctx.lineTo(X(j, yb) + ia, yb); ctx.closePath();
-    };
-    const across = (j, y, ia, ib) => line(X(j, y) + ia, y, X(j + 1, y) - ib, y);
-    // a hair of shade under it
-    ctx.fillStyle = COL.void; ctx.beginPath(); ctx.moveTo(X(0, top), top + EDGE);
-    for (let j = 1; j < n; j++) ctx.lineTo(X(j, top), top + EDGE);
-    for (let j = n - 1; j >= 0; j--) ctx.lineTo(X(j, bot), bot + EDGE);
-    ctx.closePath(); ctx.fill();
-    ctx.lineCap = 'butt';
-    for (let j = 0; j < n - 1; j++) {
-      const w = xs[j + 1] - xs[j], c = clamp(w / P, 0, 1), s = Math.sqrt(1 - c * c), f = j % 2 ? 1 - look.down * s : 1 + look.up * s;
-      ctx.fillStyle = litRGB(toneOf(look.base, f), k); quad(j, top, bot, 0, 0); ctx.fill();
-      if (look.wood) {
-        // paper in a lattice of thin wood: a frame round each panel, a bar down its middle and bars across it
-        const wd = litRGB(toneOf(look.wood, 0.85 + 0.25 * f), k);
-        ctx.strokeStyle = wd; ctx.lineWidth = 1.1;
-        if (w > 4) { const mx0 = (X(j, top) + X(j + 1, top)) / 2, mx1 = (X(j, bot) + X(j + 1, bot)) / 2; line(mx0, top, mx1, bot); }
-        for (let i = 1; i < 6; i++) across(j, top + (hh * i) / 6, 0, 0);
-        ctx.lineWidth = 2.4; across(j, top + 1.2, 0, 0); across(j, bot - 1.2, 0, 0);
-      }
-      if (look.inset && w > 7) {
-        // two sunk panels in each leaf: their upper edge and the edge towards the lamp in shade, the others catch the light
-        const ia = 3.4 * c, h1 = (hh - 15) * 0.32, rows = [[top + 5, top + 5 + h1], [top + 10 + h1, bot - 5]];
-        for (const r of rows) {
-          ctx.fillStyle = litRGB(toneOf(look.base, f * 0.9), k); quad(j, r[0], r[1], ia, ia); ctx.fill();
-          ctx.lineWidth = 1;
-          ctx.strokeStyle = litRGB(toneOf(look.base, f * 0.55), k); across(j, r[0] + 0.5, ia, ia); line(X(j, r[0]) + ia + 0.5, r[0], X(j, r[1]) + ia + 0.5, r[1]);
-          ctx.strokeStyle = litRGB(toneOf(look.base, Math.min(1.45, f * 1.3)), k); across(j, r[1] - 0.5, ia, ia); line(X(j + 1, r[0]) - ia - 0.5, r[0], X(j + 1, r[1]) - ia - 0.5, r[1]);
-        }
-      }
-    }
-    // the folds: one that comes towards us catches the light, one that goes away is a dark crease; and its two edges
-    ctx.lineWidth = 1;
-    for (let j = 1; j < n - 1; j++) {
-      ctx.strokeStyle = j % 2 ? litRGB(toneOf(look.base, look.wood ? 1.12 : 1.34), k) : COL.faint;
-      line(X(j, top), top, X(j, bot), bot);
-    }
-    ctx.strokeStyle = COL.faint; line(X(0, top), top, X(0, bot), bot); line(X(n - 1, top), top, X(n - 1, bot), bot);
-    ctx.lineCap = 'round';
-    // the rail, its end caps, and the runner each fold hangs from
-    ctx.strokeStyle = COL.bar; ctx.lineWidth = 3.2; line(x1 - 4, y1, x2 + 4, y1);
-    ctx.fillStyle = litRGB(THING_RGB, k);
-    for (const x of [x1 - 4, x2 + 4]) { ctx.beginPath(); ctx.arc(x, y1, 2.8, 0, PI2); ctx.fill(); }
-    ctx.fillStyle = litRGB(RIM_RGB, k);
-    for (let j = 0; j < n; j++) { ctx.beginPath(); ctx.arc(xs[j], y1 + 0.4, 1.5, 0, PI2); ctx.fill(); }
-  }
+  // the look in use: of the three offered, the ivory bowling pin with two dark rings
+  const PIN_LOOK = PIN_LOOKS.A;
   // a skittle: turned like a bowling pin, in ivory with two dark rings round its neck. It stands on its flat foot until
   // something knocks it over; then it falls and rolls as one stiff piece. A and B are the ends of its core: the shape
   // reaches r past them, as the skittle itself does
@@ -2780,25 +2700,6 @@
       const o = i * 4, ax = pn ? pn[o] : q.ax, ay = pn ? pn[o + 1] : q.ay, bx = pn ? pn[o + 2] : q.bx, by = pn ? pn[o + 3] : q.by;
       pinShape(ax, ay, bx, by, q.r, lightAt((ax + bx) / 2, (ay + by) / 2));
     });
-  }
-
-  // a folding screen (a traveller) on a rail: its folds are what stops her. Its ring gathers it: the panels fold up at one
-  // end of the rail, and the bottom swings a little behind the top as they go
-  function travellerCloth(xs, sw, y1, y2, x1, x2, k) { screenPanels(xs, sw, y1, y2, x1, x2, k, SCREEN_LOOK); }
-  function drawTravellers() {
-    for (const c of world.curtains) {
-      const n = c.folds.length, pls = c.folds.map((i) => world.platforms[i]), xs = pls.map((q) => q.x1);
-      if (!c.sw) { c.sw = new Float32Array(n); c.swT = clock; }
-      const dt = clamp(clock - c.swT, 0, 0.1);
-      c.swT = clock;
-      for (let j = 0; j < n; j++) {
-        const want = reduced ? 0 : clamp(-(pls[j].vx || 0) * 2.4, -6, 6);
-        c.sw[j] += (want - c.sw[j]) * (1 - Math.exp(-dt * (Math.abs(want) > Math.abs(c.sw[j]) ? 14 : 5)));
-      }
-      // what holds the rail up from the bar
-      if (c.y1 - BAR > 5) { ctx.strokeStyle = COL.bar; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; line(c.x1 - 4, BAR, c.x1 - 4, c.y1); line(c.x2 + 4, BAR, c.x2 + 4, c.y1); }
-      travellerCloth(xs, c.sw, c.y1, c.y2, c.x1, c.x2, lightAt((xs[0] + xs[n - 1]) / 2, (c.y1 + c.y2) / 2));
-    }
   }
 
   // the wings: tall dark cloth at both sides of the stage, in front of everything. A puppet that flies free off one side
@@ -3984,7 +3885,6 @@
       if (hk.len > 1) { if (hk.k) strokeRubber([[ax, ay], [hx, hy - 4.5]], 1 / (hk.rest || 1), hk.len * (hk.rest || 1)); else line(ax, ay, hx, hy - 4.5); }
       hookLoop(hx, hy, hk.len <= 1);
     }
-    if (world.curtains.length) drawTravellers();
     if (world.hoops.length) drawHoops(f.t, false, f.ho, false);
     if (world.pins.length && f.pn) drawPins(f.pn);
     for (let i = 0; i < world.planks.length; i++) drawPlank(f.pk[i * 4], f.pk[i * 4 + 1], f.pk[i * 4 + 2], f.pk[i * 4 + 3], world.planks[i]);
@@ -4339,7 +4239,7 @@
     L.globalCompositeOperation = 'source-over';
     L.strokeStyle = 'rgba(0,0,0,0.85)'; L.fillStyle = 'rgba(0,0,0,0.85)'; L.lineCap = 'round'; L.lineJoin = 'round';
     for (const pl of world.platforms) {
-      if (pl.off || pl.harp != null || pl.rim != null || pl.fold != null) continue;
+      if (pl.off || pl.harp != null || pl.rim != null) continue;
       L.lineWidth = pl.r * 2; L.beginPath(); L.moveTo(pl.x1 + SH_X, pl.y1 + SH_Y); L.lineTo(pl.x2 + SH_X, pl.y2 + SH_Y); L.stroke();
     }
     for (const b of world.planks) { L.lineWidth = b.r * 2; L.beginPath(); L.moveTo(b.ax + SH_X, b.ay + SH_Y); L.lineTo(b.bx + SH_X, b.by + SH_Y); L.stroke(); }
@@ -4632,14 +4532,13 @@
       S.save(); S.translate(c.x, c.y); S.rotate((c.ang * Math.PI) / 180); seg(-12, 0, c.len - 4, 0, 22); S.restore();
     }
     for (const h of world.hoops) { S.lineWidth = 3; S.beginPath(); S.ellipse(h.x, h.y, h.r + 1, h.r * HOOP_K, Math.atan2(h.uy, h.ux), 0, PI2); S.stroke(); }
-    for (const c of world.curtains) { const a = world.platforms[c.folds[0]].x1, b = world.platforms[c.folds[c.folds.length - 1]].x1; S.fillRect(Math.min(a, b) - 2.8, c.y1, Math.abs(b - a) + 5.6, c.y2 - c.y1 + 3); }
     const rwp = state === 'rewind' && rewind ? rewind.frames[rewind.k].pn : null;
     world.pins.forEach((q, i) => { const o = i * 4; if (rwp) seg(rwp[o], rwp[o + 1], rwp[o + 2], rwp[o + 3], q.r * 2); else seg(q.ax, q.ay, q.bx, q.by, q.r * 2); });
     for (const h of world.harps) if (h.kind === 'ledge') { const q = C.harpPts(h, h.depth); seg(q[0][0], q[0][1], q[1][0], q[1][1], 10); }
   }
   function castShadows(S, door) {
     for (const pl of world.platforms) {
-      if (pl.off || pl.harp != null || pl.rim != null || pl.fold != null) continue;
+      if (pl.off || pl.harp != null || pl.rim != null) continue;
       if (door) { shelfShade(S, door, pl.x1, pl.y1, pl.x2, pl.y2, pl.r); continue; }
       S.lineWidth = pl.r * 2; S.beginPath(); S.moveTo(pl.x1, pl.y1); S.lineTo(pl.x2, pl.y2); S.stroke();
     }
@@ -5224,8 +5123,6 @@
       world.t = rewind.frames[rewind.k].t;
     }
     if (state === 'rewind' && rewind && rewind.frames[rewind.k].cx) { const f = rewind.frames[rewind.k].cx; world.rigs.forEach((r, k) => { if (r.t === 'car') r.x = f[k]; }); world.moveRigs(rewind.frames[rewind.k].t); }
-    // a little curtain goes back with its ring
-    if (state === 'rewind' && rewind && rewind.frames[rewind.k].cg) { const f = rewind.frames[rewind.k].cg; world.curtains.forEach((c, k) => world.placeCurtain(c, f[k], true)); }
     // the water goes back with the valves
     if (state === 'rewind' && rewind && rewind.frames[rewind.k].hd && world.pools.length) { const f = rewind.frames[rewind.k].hd; world.handles.forEach((h, k) => { if (h.pool != null && world.pools[h.pool]) world.pools[h.pool].y = world.pools[h.pool].y0 - f[k]; }); }
     drawBackdrop(t);
@@ -5256,7 +5153,6 @@
       if (world.harps.length) drawHarps(t, null);
       if (world.handles.length) drawHandles(null);
       if (world.cannons.length) drawCannons(t, null);
-      if (world.curtains.length) drawTravellers();
       if (world.hoops.length) drawHoops(world.t, false, null, false);
       if (world.pins.length) drawPins(null);
       drawWeights();
@@ -5454,7 +5350,7 @@
     { name: 'Together', diary: 'I’ll tie them together — let them drag each other down.', nu: 'the battering sandbag; linked pairs; the double pendulum; the seesaw; buttons and gates; a floor that appears; two buttons at once; a grey cable with a lock; the open hand — whoever flies into it is caught and held', feat: 'puppets and sandbags help each other: a sandbag sets a puppet swinging and opens the way, the seesaw launches, one puppet holds a wall open for another' },
     { name: 'Elastic and Balloons', diary: 'Elastic will bring any of them back.', nu: 'the elastic: a lift on an elastic, the slingshot, the rubber hook, an elastic between two puppets; the balloon pulls upward, rolls along a sloping ceiling, presses a button from below and bursts on a needle; the fan blows where it faces; the wings — off one side of the stage and back in from the other', feat: 'for the first time a puppet can fly higher than where she started, or drift down slowly under a balloon parachute; a wind switched on by a button; a hatch in the ceiling' },
     { name: 'The Control Bar', diary: 'I’ll work them myself.', nu: 'carriages, wheels, moving platforms and doors, the lift, a button that starts a machine; the jolt — the control bar is yanked up and the puppet flies; the carriage in your hand — lead it by the white ring, with a puppet or a hook', feat: 'the stage moves by itself: aim at a moving target and catch the rhythm; leaps from wheel to wheel and from wheel to string; a round dance of three puppets on one wheel' },
-    { name: 'Pulleys and Water', diary: 'I’ll hang them on counterweights. I’ll pour in water. What is heavy sinks and does not let go.', nu: 'a rope over a wheel, the counterweight sandbag, two puppets on one rope, two ropes at once; the rigging — a ledge on ropes you pull yourself by the white ring; the winch — turn the handle and it winds the thread; water and the tap — each quarter turn raises or lowers the water by one mark; a sandbag with a hole, lighter as the sand runs out; the folding screen, which stops whatever flies into it until its ring folds it aside', feat: 'solutions by weight: the heavier side does the lifting, and in water the puppet floats while the sandbag sinks; a door under water won’t open, and a puppet swims to a ledge at the waterline by herself; wind over water; the pulley paired with a rubber hook, a linked pair, a parachute and a window that closes' },
+    { name: 'Pulleys and Water', diary: 'I’ll hang them on counterweights. I’ll pour in water. What is heavy sinks and does not let go.', nu: 'a rope over a wheel, the counterweight sandbag, two puppets on one rope, two ropes at once; the rigging — a ledge on ropes you pull yourself by the white ring; the winch — turn the handle and it winds the thread; water and the tap — each quarter turn raises or lowers the water by one mark; and a sandbag with a hole, lighter as the sand runs out', feat: 'solutions by weight: the heavier side does the lifting, and in water the puppet floats while the sandbag sinks; a door under water won’t open, and a puppet swims to a ledge at the waterline by herself; wind over water; the pulley paired with a rubber hook, a linked pair, a parachute and a window that closes' },
     { name: 'Scissors', diary: 'No hand can break a grey cable.', nu: 'scissors on a button; a pendulum with a blade; grey cables, cut only by a machine; the greying thread — grey creeps down from the bar and the thread turns to cable; skittles — each one that falls knocks over the next', feat: 'levels as machines: a sandbag, a friend or a balloon closes the scissors at the right moment; scissors together with a hook, an elastic and a linked pair; a race against the grey — be quick before the thread turns to cable' },
     { name: 'Darkness', diary: 'I’ll put out the light. No one finds a door in the dark.', nu: 'a stage in darkness; a hook in the dark sleeps and catches no one, and only light wakes it: a lamp that a button lights for a moment, a lantern on a thread or in her hand, a wandering beam, a spotlight on a carriage you lead', feat: 'light becomes a tool: take it from a hook that must sleep, bring it to the one that must wake; the rest you read from memory and from the glint of the threads' },
     { name: 'The Last Thread', diary: 'I’ll come myself.', nu: 'the puppeteer’s hand works the control bar and swings the puppets; a second hand with a hook; a hand that sleeps until a button wakes it; the puppeteer’s own thread, which lets everyone go at once', feat: 'everything together, to the dance of the hand: hooks, seesaws, buttons and walls, a sandbag from the hand, the control bar in the dark; the last level — the puppeteer’s own thread' },
@@ -5563,12 +5459,6 @@
       c.use(() => { sandbag(34, 34, 12, 0); sandInside(34, 34, 12, 0, 0.45, true, 0); });
       for (let y = 48; y < 69; y += 4) c.dot(34, y, 0.7, COL.light);
       c.line(10, 72, 74, 72, COL.thing, 6);
-    }],
-    ['Screen', 'ring folds it', (c) => {
-      c.use(() => travellerCloth([24, 33, 41, 47, 52, 56], [0, 0, 0, 0, 0, 0], 14, 70, 6, 56, 0));
-      c.line(72, 0, 72, 14, COL.bar, 3); c.line(60, 14, 72, 14, COL.cable, 2); c.dot(72, 14, 4.5, COL.light); c.dot(72, 14, 1.5, COL.faint);
-      c.line(72, 19, 72, 38, COL.cable, 2); c.dot(72, 45, 6.5, COL.void); c.ring(72, 45, 6.5, COL.ink, 1.8);
-      c.line(18, 40, 8, 40, 'rgba(242,238,236,0.45)', 1.1); c.line(18, 40, 13, 36.5, 'rgba(242,238,236,0.45)', 1.1); c.line(18, 40, 13, 43.5, 'rgba(242,238,236,0.45)', 1.1);
     }],
     ['Skittle', 'knock it over', (c) => {
       c.line(8, 72, 76, 72, COL.thing, 7);
@@ -6032,11 +5922,6 @@
     stepWater(dtReal);
     Sound.pour(state === 'play' && world.handles.some((h) => h.kind === 'valve' && h.moving), world.handles.some((h) => h.kind === 'valve' && h.moving && h.target < h.pull));
     Sound.trickle(state === 'play' && world.weights.some((w) => w.leak && !w.gone && w.m > w.empty));
-    for (const c of world.curtains) {
-      const mv = c.uiG != null && Math.abs(c.g - c.uiG) > 1e-4;
-      if (mv && !c.uiMv && state === 'play') Sound.swish((c.x1 + c.x2) / 2);
-      c.uiMv = mv; c.uiG = c.g;
-    }
     stepCam(dtReal);
     if (lift !== liftTo) { lift = reduced ? liftTo : lift + (liftTo - lift) * (1 - Math.exp(-dtReal * 4.2)); if (Math.abs(liftTo - lift) < 0.25) lift = liftTo; }
     // the programme is opaque and covers the whole stage: while it is open the stage is not drawn (the rewind still is,
