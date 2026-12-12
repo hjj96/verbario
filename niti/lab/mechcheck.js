@@ -34,12 +34,17 @@ function runSig(lv, sol) {
       else if (e.type === 'popped') sig.add('pop' + e.weight);
       else if (e.type === 'fan') sig.add('fan' + e.id);
       else if (e.type === 'yank') sig.add('yank' + e.rig);
-      else if (['blade', 'master', 'gate', 'splash', 'load', 'harden'].includes(e.type)) sig.add(e.type);
+      else if (e.type === 'hoop') sig.add('hoop' + e.id);
+      else if (e.type === 'grip') sig.add('grip' + e.id);
+      else if (e.type === 'knock') sig.add('knock' + e.id);
+      else if (e.type === 'leak') sig.add('leak' + e.weight);
+      else if (['blade', 'master', 'gate', 'splash', 'load', 'harden', 'wing'].includes(e.type)) sig.add(e.type);
     }
     if (w.events) w.events.length = 0;
     if (w.status === 'lost' || w.status === 'won') break;
     if (w.allSafe() && acts.every((a) => a.done)) break;
   }
+  if ((w.curtains || []).some((c) => c.g > 0.5)) sig.add('curtain');
   return { safe: w.allSafe(), sig: [...sig].sort().join(' '), empty };
 }
 const far = 5000;
@@ -52,6 +57,12 @@ function parts(lv) {
     if (/pad|slide/.test(f)) out.push([(/pad/.test(f) ? 'pad' : 'slide') + k, (c) => { const q = c.platforms[k]; q[0] += far; q[2] += far; q[1] += far; q[3] += far; }]);
   });
   (lv.harps || []).forEach((h, k) => out.push(['harp' + k, (c) => { const q = c.harps[k]; q.x1 += far; q.x2 += far; q.y1 += far; q.y2 += far; }]));
+  // the new things: a hoop, a skittle, an open hand, the wings, the sand in a bag
+  (lv.hoops || []).forEach((h, k) => out.push(['hoop' + k, (c) => { c.hoops[k].x += far; c.hoops[k].y += far; }]));
+  (lv.pins || []).forEach((q, k) => out.push(['pin' + k, (c) => { c.pins[k].x += far; c.pins[k].y += far; }]));
+  (lv.puppets || []).forEach((p, k) => { if (p.palm) out.push(['palm' + k, (c) => { delete c.puppets[k].palm; }]); });
+  if (lv.wings) out.push(['wings', (c) => { delete c.wings; }]);
+  (lv.weights || []).forEach((q, k) => { if (q && q.sand) out.push(['sand' + k, (c) => { c.weights[k].sand = 0; }]); });
   return out;
 }
 function inspect(lv) {

@@ -1,0 +1,2 @@
+[{"scene":"hoop1.json","sol":[[0.3,[0]],[1.4,[1]]],"patch":{"dark":{"follow":0,"r":90}},"at":[1.0,1.7,2.3],"clip":[60,200,300,330],"label":"dark hoop"},
+ {"scene":"sand1.json","sol":[[2.8,[0]]],"at":[2.6],"rewind":[150,500],"clip":[100,90,260,330],"label":"sand"}]

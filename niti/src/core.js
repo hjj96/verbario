@@ -82,6 +82,20 @@
     return u;
   }
 
+  // the closest points of two segments: [s along the first, t along the second]
+  function closestSS(p1x, p1y, q1x, q1y, p2x, p2y, q2x, q2y) {
+    const d1x = q1x - p1x, d1y = q1y - p1y, d2x = q2x - p2x, d2y = q2y - p2y, rx = p1x - p2x, ry = p1y - p2y;
+    const a = d1x * d1x + d1y * d1y || 1e-9, e = d2x * d2x + d2y * d2y || 1e-9, f = d2x * rx + d2y * ry, c = d1x * rx + d1y * ry, b = d1x * d2x + d1y * d2y;
+    const den = a * e - b * b;
+    let sa = den > 1e-9 ? clamp((b * f - c * e) / den, 0, 1) : 0, t = (b * sa + f) / e;
+    if (t < 0) { t = 0; sa = clamp(-c / a, 0, 1); } else if (t > 1) { t = 1; sa = clamp((b - c) / a, 0, 1); }
+    return [sa, t];
+  }
+  // the shortest distance between two segments
+  function segSegDist(ax, ay, bx, by, cx, cy, dx, dy) {
+    if (segHit(ax, ay, bx, by, cx, cy, dx, dy) >= 0) return 0;
+    return Math.min(segDist(ax, ay, bx, by, cx, cy), segDist(ax, ay, bx, by, dx, dy), segDist(cx, cy, dx, dy, ax, ay), segDist(cx, cy, dx, dy, bx, by));
+  }
   function segDist(x1, y1, x2, y2, px, py) {
     const dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy || 1;
     const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / L2));
@@ -118,6 +132,9 @@
     return {
       id, x: d.x, y: d.y, px: d.x, py: d.y, r: d.r || 12, im: 1 / (d.m || 18), lift: d.lift || 0,
       cn: 0, cnx: 0, cny: 0, cd: 0, cpl: 0, vpre: 0, vset: 0, lastImpact: -1, gone: false,
+      // a sandbag with a hole: sand runs out of it at sand per second until only empty is left ('sandWait': it starts
+      // when a plate tells it to); it gets lighter, and whatever it holds up on the other side of a wheel comes down
+      sand: d.sand || 0, m: d.m || 18, m0: d.m || 18, empty: d.empty != null ? d.empty : 3, leak: !!d.sand && !d.sandWait, leakT: d.sand && !d.sandWait ? 0 : -9,
     };
   }
 
@@ -318,6 +335,8 @@
       if (pl.base < 0 && up < 16) pl.face = -1;
     }
     this.hasPlates = this.platforms.some((q) => q.plate);
+    // a plate can open the hole of a sandbag: [plate, 'b0']
+    for (const wv of level.wires || []) if (typeof wv[1] === 'string' && wv[1][0] === 'b' && this.platforms[wv[0]]) (this.platforms[wv[0]].bags = this.platforms[wv[0]].bags || []).push(+wv[1].slice(1));
     // gold strings lie among the ledges as one-sided segments (two for a string, one for a ledge on springs), after the
     // level's own ledges so that every index a level uses stays the same
     this.harps = (level.harps || []).map((d, i) => makeHarp(d, i));
@@ -330,6 +349,33 @@
       this.placeHarp(h);
       for (const k of h.segs) this.platforms[k].hv = [0, 0, 0, 0];
     }
+    // a circus hoop: { x, y, r, ang, to }: a ring standing across the stage, seen edge on (ang: the line between the two
+    // places its rim crosses the stage, 90 = upright). The rim is hard: two knobs that throw off whatever touches them. A
+    // puppet that flies through between them lights it, and it does what a plate does: to [gate, 's' latch, 'r' rig, 'f' fan]
+    this.hoops = (level.hoops || []).map((d, i) => {
+      const a = ((d.ang != null ? d.ang : 90) * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a), r = d.r || 30;
+      const h = { id: i, x: d.x, y: d.y, r, ux, uy, ax: d.x - ux * r, ay: d.y - uy * r, bx: d.x + ux * r, by: d.y + uy * r, done: false, doneT: -9, hitT: -9, rims: [], gates: [], rel: [], runs: [], fans: [], bags: [] };
+      for (const e of [[h.ax, h.ay], [h.bx, h.by]]) {
+        const pl = makePlatform([e[0] + uy * 0.8, e[1] - ux * 0.8, e[0] - uy * 0.8, e[1] + ux * 0.8], this.platforms.length);
+        pl.rim = i; pl.r = 3.5; pl.mu = 0.35; this.platforms.push(pl); h.rims.push(pl.idx);
+      }
+      for (const tg of [].concat(d.to != null ? d.to : [])) {
+        if (typeof tg === 'number') { const g = this.platforms[tg]; if (g) { h.gates.push(g.idx); (g.hoops = g.hoops || []).push(i); } }
+        else if (tg[0] === 's') h.rel.push(+tg.slice(1)); else if (tg[0] === 'r') h.runs.push(+tg.slice(1)); else if (tg[0] === 'f') h.fans.push(+tg.slice(1)); else if (tg[0] === 'b') h.bags.push(+tg.slice(1));
+      }
+      return h;
+    });
+    // a little curtain: { x1, x2, y1, y2, side, n }: cloth hung from a rail at y1 between x1 and x2, down to y2, in n folds
+    // that stop whatever runs into them; a white ring (a handle with curtain: k) gathers it towards side ('l' or 'r')
+    this.curtains = (level.curtains || []).map((d, i) => {
+      const n = d.n || 6, c = { id: i, x1: d.x1, x2: d.x2, y1: d.y1, y2: d.y2, side: d.side === 'l' ? -1 : 1, n, bunch: d.bunch || 3.2, g: 0, folds: [] };
+      for (let k = 0; k < n; k++) {
+        const pl = makePlatform([d.x1, d.y1 + 3, d.x1, d.y2], this.platforms.length);
+        pl.fold = i; pl.r = 3; pl.mu = 0.9; this.platforms.push(pl); c.folds.push(pl.idx);
+      }
+      return c;
+    });
+    for (const c of this.curtains) this.placeCurtain(c, 0, true);
     // hook: [x, y, anchorX?, anchorY?] - a red hook hanging on its own string from the bar (or pinned when no anchor)
     // a carriage the player leads by its white ring has a state of its own: each world keeps its own copy of it
     this.rigs = (level.rigs || []).map((r) => (r.t === 'car' ? Object.assign({}, r, { x: r.x0, target: r.x0, moving: false }) : r));
@@ -339,6 +385,7 @@
     // a rig wired to a plate waits; its clock starts when the plate goes down
     this.rigT0 = this.rigs.map(() => 0);
     for (const pl of this.platforms) for (const k of pl.runs) if (k < this.rigT0.length) this.rigT0[k] = Infinity;
+    for (const h of this.hoops) for (const k of h.runs) if (k < this.rigT0.length) this.rigT0[k] = Infinity;
     // ledges carried by rigs: a lift, a shuttle, a seat on a wheel
     this.movers = (level.movers || []).map((m) => {
       const pl = this.platforms[m.pl], r = this.rigs[m.rig];
@@ -370,6 +417,20 @@
     this.strings = [];
     for (const sd of level.strings) this.addStringDef(sd);
     for (const pl of this.platforms) for (const k of pl.rel) if (this.strings[k]) this.strings[k].latch = pl.idx;
+    for (const h of this.hoops) for (const k of h.rel) if (this.strings[k]) this.strings[k].latchHoop = h.id;
+    // an open palm (puppet 'palm': 'lh' or 'rh'): a small white ring on her hand; a free puppet who flies past takes it,
+    // and from then on the two hold hands
+    this.palms = [];
+    level.puppets.forEach((d, i) => { if (d.palm) this.palms.push({ id: this.palms.length, pid: i, part: PART[d.palm], state: 'open', sid: -1, t: -9 }); });
+    // the wings: { y1, y2 }: cloth at both sides of the stage between y1 and y2; whatever flies free off one side
+    // comes back in from behind the other
+    this.wings = level.wings ? { y1: level.wings.y1 != null ? level.wings.y1 : BAR_Y, y2: level.wings.y2 != null ? level.wings.y2 : this.H, m: 16 } : null;
+    // skittles: { x, y, h, m, lean }: one stands on the ledge at height y (its foot at x), h tall; it stands still until
+    // something knocks it (a puppet, a sandbag, another skittle), then it falls as a rigid rod, and it can press a plate
+    this.pins = (level.pins || []).map((d, i) => {
+      const r = d.r || 5.5, h = d.h || 36, a = ((d.lean || 0) * Math.PI) / 180, ax = d.x, ay = d.y - PLAT_R - r, bx = ax + Math.sin(a) * h, by = ay - Math.cos(a) * h;
+      return { id: i, ax, ay, bx, by, pax: ax, pay: ay, pbx: bx, pby: by, len: h, r, im: 1 / (d.m || 4), up: true, t: -9, gA: 0, gB: 0, hitT: -9, fell: false };
+    });
     this.hardening = this.strings.some((q) => q.hT != null);
     // a wind machine: { x, y, ang, len, w, f }: it blows along ang over a strip len long and w wide, weaker far away;
     // a fan wired to a plate waits for it
@@ -378,6 +439,7 @@
       return { id: i, x: f.x, y: f.y, ux: Math.cos(a), uy: Math.sin(a), len: f.len || 240, w: f.w || 90, f: f.f || 900, on: true, onT: 0 };
     });
     for (const pl of this.platforms) for (const k of pl.fans || []) if (this.fans[k]) this.fans[k].on = false;
+    for (const h of this.hoops) for (const k of h.fans) if (this.fans[k]) this.fans[k].on = false;
     // a circus cannon: { x, y, ang, len, power, delay, aim: [from, to] }: a free puppet that drops into its muzzle is
     // loaded, and a moment later fired along the barrel; a white ring on the breech turns it (between from and to)
     this.cannons = (level.cannons || []).map((c, i) => ({ id: i, x: c.x, y: c.y, ang: c.ang, target: c.ang, len: c.len || 52, power: c.power || 720,
@@ -392,7 +454,7 @@
     this.handles = (level.handles || []).map((h, i) => {
       const notches = h.notches || [0, h.max || 110], gaps = notches.slice(1).map((n, k) => Math.abs(n - notches[k])).filter((d) => d > 0);
       // a winch turns a quarter round for each mark: step is the rope one quarter winds
-      return { id: i, kind: h.kind || 'ring', x: h.x, y: h.y, sx: h.sx, sy: h.sy, pipe: h.pipe, strings: h.strings || [], pool: h.pool, max: h.max || 110, notches, step: h.step || (gaps.length ? Math.min(...gaps) : 25), pull: 0, target: 0, v: h.v || (h.kind === 'valve' ? 46 : 150), moving: false };
+      return { id: i, kind: h.kind || 'ring', x: h.x, y: h.y, sx: h.sx, sy: h.sy, pipe: h.pipe, strings: h.strings || [], pool: h.pool, curtain: h.curtain, max: h.max || 110, notches, step: h.step || (gaps.length ? Math.min(...gaps) : 25), pull: 0, target: 0, v: h.v || (h.kind === 'valve' ? 46 : 150), moving: false };
     });
     for (const h of this.handles) for (const k of h.strings) { const st = this.strings[k]; if (st) { st.len0 = st.len; st.handle = h.id; } }
     // a pool with a valve can still rise or fall: a puppet waiting in it waits for the water, she is not stuck
@@ -547,6 +609,20 @@
     return out;
   }
   const HITS = [];
+  // a round body (x, y, R) against a skittle: the push out of it, and where along it (u: 0 its foot, 1 its top)
+  function pinHit(q, x, y, R) {
+    const RR = R + q.r;
+    if (x < Math.min(q.ax, q.bx) - RR || x > Math.max(q.ax, q.bx) + RR || y < Math.min(q.ay, q.by) - RR || y > Math.max(q.ay, q.by) + RR) return null;
+    const dx = q.bx - q.ax, dy = q.by - q.ay, L2 = dx * dx + dy * dy || 1e-9;
+    let u = ((x - q.ax) * dx + (y - q.ay) * dy) / L2;
+    u = u < 0 ? 0 : u > 1 ? 1 : u;
+    let nx = x - (q.ax + dx * u), ny = y - (q.ay + dy * u);
+    const d2 = nx * nx + ny * ny;
+    if (d2 >= RR * RR) return null;
+    const d = Math.sqrt(d2);
+    if (d < 1e-6) { nx = 0; ny = -1; } else { nx /= d; ny /= d; }
+    return { nx, ny, pen: RR - d, u };
+  }
 
   World.prototype.physics = function (damp) {
     const g = G * DT2;
@@ -609,6 +685,13 @@
       b.pax = b.ax; b.pay = b.ay; b.pbx = b.bx; b.pby = b.by;
       b.ax += avx; b.ay += avy + g; b.bx += bvx; b.by += bvy + g;
     }
+    for (const q of this.pins) {
+      q.gA = 0; q.gB = 0;
+      if (q.up) continue;
+      const avx = (q.ax - q.pax) * 0.998, avy = (q.ay - q.pay) * 0.998, bvx = (q.bx - q.pbx) * 0.998, bvy = (q.by - q.pby) * 0.998;
+      q.pax = q.ax; q.pay = q.ay; q.pbx = q.bx; q.pby = q.by;
+      q.ax += avx; q.ay += avy + g; q.bx += bvx; q.by += bvy + g;
+    }
     this.springs();
     if (this.fans.length) this.blow();
     for (it = 0; it < ITER; it++) {
@@ -635,6 +718,7 @@
       }
       this.solveStrings();
       this.solvePlanks();
+      if (this.pins.length) this.solvePins();
       for (const p of pups) {
         if (p.mode !== 'phys') continue;
         const x = p.x, y = p.y;
@@ -703,6 +787,15 @@
             }
           }
         }
+        // puppets against skittles: a touch knocks a standing one over
+        for (const q of this.pins) {
+          for (i = 0; i < NP; i++) {
+            const h = pinHit(q, x[i], y[i], p.r[i]);
+            if (!h) continue;
+            if (q.up) this.knock(q, p.id);
+            this.pinPush(q, h, p.im[i], (dx, dy) => { x[i] += dx; y[i] += dy; });
+          }
+        }
       }
       // sandbags against ledges, seesaws and puppets
       for (const w of wts) {
@@ -750,6 +843,12 @@
             w.x -= dx * df * w.im; w.y -= dy * df * w.im;
           }
         }
+        for (const q of this.pins) {
+          const h = pinHit(q, w.x, w.y, w.r);
+          if (!h) continue;
+          if (q.up) this.knock(q, -1);
+          this.pinPush(q, h, w.im, (dx, dy) => { w.x += dx; w.y += dy; });
+        }
       }
       // puppet vs puppet
       for (let a = 0; a < pups.length; a++) {
@@ -782,7 +881,7 @@
         let vx = p.x[i] - p.px[i], vy = p.y[i] - p.py[i];
         // friction acts on the velocity relative to the surface (a seesaw moves)
         let sx = 0, sy = 0;
-        if (pl && pl.mover) { sx = pl.vx; sy = pl.vy; }
+        if (pl && (pl.mover || pl.fold != null)) { sx = pl.vx; sy = pl.vy; }
         else if (pl && pl.hv) {
           // a gold string moves most at its bend, not at all at its pegs
           const u = clamp(((p.x[i] - pl.x1) * pl.dx + (p.y[i] - pl.y1) * pl.dy) * pl.invL2, 0, 1);
@@ -847,6 +946,13 @@
       }
     }
     for (const w of wts) if (!w.gone && (w.y > this.H + 200 || w.y < -160)) w.gone = true;
+    // a skittle's end on a ledge does not slide: it turns about it as it falls, and lies still once both are down
+    for (const q of this.pins) {
+      if (q.up) continue;
+      if (q.gA) { q.pax = q.ax - (q.ax - q.pax) * 0.35; q.pay = q.ay - (q.ay - q.pay) * 0.35; }
+      if (q.gB) { q.pbx = q.bx - (q.bx - q.pbx) * 0.35; q.pby = q.by - (q.by - q.pby) * 0.35; }
+      if (q.gB && !q.fell) { q.fell = true; q.hitT = this.t; this.events.push({ type: 'pinfall', id: q.id, x: q.bx, y: q.by }); }
+    }
     for (const b of planks) {
       if (!b.free || !b.ground) continue;
       b.ground--;
@@ -1012,18 +1118,26 @@
   }
 
   // for the hooks a puppet is free when nothing holds her up: a lantern she carries does not
-  World.prototype.heldUp = function (pid) {
+  World.prototype.heldUp = function (pid, noGrip) {
     for (const s of this.strings) {
       if (!s.alive || !this.touches(s, pid)) continue;
       const o = s.A.t === 'p' && s.A.id === pid ? s.B : s.A;
       if (o.t === 'w' && this.lanternW.has(o.id)) continue;
+      // holding hands with someone: held up only if she is (one step: a chain of hands is not followed further)
+      if (s.hand) { if (!noGrip && this.heldUp(o.id, true)) return true; continue; }
       return true;
     }
     return false;
   };
   World.prototype.hasStrings = function (pid) {
-    for (const s of this.strings) if (s.alive && this.touches(s, pid)) return true;
+    for (const s of this.strings) if (s.alive && !s.hand && this.touches(s, pid)) return true;
     return false;
+  };
+  // the puppets holding hands with p (alive grips)
+  World.prototype.handsOf = function (pid) {
+    const out = [];
+    for (const s of this.strings) if (s.alive && s.hand && this.touches(s, pid)) out.push(s.A.t === 'p' && s.A.id === pid ? s.B.id : s.A.id);
+    return out;
   };
   // how much of a hardening string is grey at time t: the fraction of its length from the fixed end
   World.prototype.grey = function (s, t) {
@@ -1032,7 +1146,8 @@
     return clamp(((t == null ? this.t : t) - s.h0) / Math.max(1e-6, s.hT - s.h0), 0, 1);
   };
   World.prototype.stringActive = function (s) {
-    if (!s.alive) return false;
+    // two hands holding each other are not a string to cut
+    if (!s.alive || s.hand) return false;
     if (s.A.t === 'p' && this.puppets[s.A.id].mode !== 'phys') return false;
     if (s.B.t === 'p' && this.puppets[s.B.id].mode !== 'phys') return false;
     return true;
@@ -1047,7 +1162,7 @@
       if (segHitU(x1, y1, x2, y2, ln[0], ln[1], ln[2], ln[3]) >= 0) this.cutMaster();
     }
     for (const s of this.strings) {
-      if (!this.stringActive(s)) continue;
+      if (!this.stringActive(s) || s.hand) continue;
       if (s.cable) {
         // a cable shrugs the blade off: just a clink where the swipe crossed it
         const cp = this.stringPath(s, 12);
@@ -1196,6 +1311,29 @@
     return !this.weights[e.id].gone;
   };
 
+  World.prototype.chainOnLedges = function (c) {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let k = 0; k < c.n; k++) { if (c.x[k] < x0) x0 = c.x[k]; if (c.x[k] > x1) x1 = c.x[k]; if (c.y[k] < y0) y0 = c.y[k]; if (c.y[k] > y1) y1 = c.y[k]; }
+    const R = 1.4;
+    for (const pl of this.platforms) {
+      if (pl.off || pl.rim != null || pl.fold != null) continue;
+      const m = pl.r + R;
+      if (Math.max(pl.x1, pl.x2) + m < x0 || Math.min(pl.x1, pl.x2) - m > x1 || Math.max(pl.y1, pl.y2) + m < y0 || Math.min(pl.y1, pl.y2) - m > y1) continue;
+      const vx = pl.x2 - pl.x1, vy = pl.y2 - pl.y1, L2 = vx * vx + vy * vy || 1e-9;
+      for (let k = 0; k < c.n; k++) {
+        if ((k === 0 && c.pinA) || (k === c.n - 1 && c.pinB)) continue;
+        let t = ((c.x[k] - pl.x1) * vx + (c.y[k] - pl.y1) * vy) / L2;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const qx = pl.x1 + vx * t, qy = pl.y1 + vy * t;
+        let dx = c.x[k] - qx, dy = c.y[k] - qy, d = Math.sqrt(dx * dx + dy * dy);
+        if (d >= m) continue;
+        if (d < 1e-6) { dx = pl.nx; dy = pl.ny; d = 1; }
+        c.x[k] = qx + (dx / d) * m; c.y[k] = qy + (dy / d) * m;
+        // it drags a little along the ledge instead of sliding off at once
+        c.px[k] += (c.x[k] - c.px[k]) * 0.35;
+      }
+    }
+  };
   World.prototype.stepChains = function () {
     const g = G * 0.75 * DT2;
     for (const c of this.chains) {
@@ -1217,6 +1355,8 @@
           c.x[k] += dx * df * (wa / sum); c.y[k] += dy * df * (wa / sum);
           c.x[k + 1] -= dx * df * (wb / sum); c.y[k + 1] -= dy * df * (wb / sum);
         }
+        // a loose thread lies on the ledges it falls onto, it does not pass through them
+        if (it >= 3) this.chainOnLedges(c);
       }
       if (c.fade || (c.tail && this.t - c.born > 0.9)) c.alpha -= DT / (c.quick ? 0.35 : 0.8);
     }
@@ -1250,8 +1390,9 @@
     for (const g of this.platforms) {
       if (!g.gate) continue;
       let on = false;
-      if (g.and) { on = g.plates.length > 0; for (const k of g.plates) if (!this.platforms[k].pressed) on = false; }
-      else for (const k of g.plates) if (this.platforms[k].pressed) on = true;
+      const hs = g.hoops || [];
+      if (g.and) { on = g.plates.length + hs.length > 0; for (const k of g.plates) if (!this.platforms[k].pressed) on = false; for (const k of hs) if (!this.hoops[k].done) on = false; }
+      else { for (const k of g.plates) if (this.platforms[k].pressed) on = true; for (const k of hs) if (this.hoops[k].done) on = true; }
       const off = g.inv ? !on : on;
       if (off !== g.off) {
         g.off = off; g.openT = this.t;
@@ -1276,6 +1417,10 @@
         for (let i = 0; i < NP; i++) if (p.cn[i] && p.cpl[i] >= 0 && this.platforms[p.cpl[i]].plate) this.platforms[p.cpl[i]].load = 1;
       }
       for (const w of this.weights) if (!w.gone && w.cn && w.cpl >= 0 && this.platforms[w.cpl].plate) this.platforms[w.cpl].load = 1;
+      for (const q of this.pins) {
+        if (q.up) continue;
+        for (const pl of this.platforms) if (pl.plate && segSegDist(q.ax, q.ay, q.bx, q.by, pl.x1, pl.y1, pl.x2, pl.y2) < q.r + PLAT_R + 1.2) pl.load = 1;
+      }
       let changed = false;
       for (const pl of this.platforms) {
         if (!pl.plate) continue;
@@ -1287,6 +1432,7 @@
             for (const k of pl.runs) if (this.rigT0[k] === Infinity) { this.rigT0[k] = this.t; this.events.push({ type: 'start', rig: k }); }
             for (const k of pl.fans || []) { const fn = this.fans[k]; if (fn && !fn.on) { fn.on = true; fn.onT = this.t; this.events.push({ type: 'fan', id: k, x: fn.x, y: fn.y }); } }
             for (const k of pl.rel) this.cutString(k, 0.02, 'release');
+            for (const k of pl.bags || []) this.openBag(k);
           }
         } else if (pl.hold && pl.pressed && this.t - pl.lastLoad > 0.12) { pl.pressed = false; pl.pressT = this.t; changed = true; }
         pl.r = PLAT_R - plateSink(pl, this.t);
@@ -1315,7 +1461,7 @@
       for (const b of this.blades) {
         if (b.off) continue;
         for (const s of this.strings) {
-          if (!this.stringActive(s)) continue;
+          if (!this.stringActive(s) || s.hand) continue;
           const pts = this.stringPath(s, 10);
           for (let k = 0; k < pts.length - 1; k++) {
             const u = segHitU(b.x1, b.y1, b.x2, b.y2, pts[k][0], pts[k][1], pts[k + 1][0], pts[k + 1][1]);
@@ -1384,6 +1530,43 @@
         if (caught) break;
       }
     }
+    // an open palm: a free puppet whose hand comes past it takes it
+    for (const q of this.palms) {
+      if (q.state !== 'open') continue;
+      const P = this.puppets[q.pid];
+      if (P.mode !== 'phys') continue;
+      const qx = P.x[q.part], qy = P.y[q.part];
+      for (const p of this.puppets) {
+        if (p === P || p.mode !== 'phys' || this.heldUp(p.id)) continue;
+        let j0 = -1, best = 16;
+        for (const j of HANDS) { const d = Math.hypot(p.x[j] - qx, p.y[j] - qy); if (d < best) { best = d; j0 = j; } }
+        if (j0 < 0) continue;
+        const s = this.pushString({ kind: 'link', A: { t: 'p', id: P.id, part: q.part }, B: { t: 'p', id: p.id, part: j0 }, len: Math.max(3, Math.min(best, 6)), hand: true, palm: q.id, t: this.t });
+        q.state = 'held'; q.sid = s.id; q.t = this.t; p.restT = 0; p.stuck = false;
+        this.events.push({ type: 'grip', id: q.id, x: (qx + p.x[j0]) / 2, y: (qy + p.y[j0]) / 2 });
+        break;
+      }
+    }
+    // a hoop: a free puppet whose middle passes between the knobs of its rim lights it
+    if (this.hoops.length) {
+      for (const p of this.puppets) {
+        if (p.mode !== 'phys') { p.hp = null; continue; }
+        const c = G2T(p), o = p.hp || c;
+        p.hp = c;
+        if (this.heldUp(p.id)) continue;
+        for (const h of this.hoops) {
+          if (h.done) continue;
+          const u = segHitU(o[0], o[1], c[0], c[1], h.ax, h.ay, h.bx, h.by);
+          if (u > 0.04 && u < 0.96) this.hoopDone(h, p);
+        }
+      }
+    }
+    // sand runs out of a bag with a hole
+    for (const w of this.weights) {
+      if (!w.leak || w.gone || w.m <= w.empty) continue;
+      w.m = Math.max(w.empty, w.m - w.sand * DT); w.im = 1 / w.m;
+      if (w.m <= w.empty) this.events.push({ type: 'emptied', weight: w.id, x: w.x, y: w.y });
+    }
     // heavy puppets tear a string they hang on alone
     for (const p of this.puppets) {
       if (!p.heavy || p.mode !== 'phys') continue;
@@ -1412,10 +1595,12 @@
         }
       }
     }
+    // the wings: what flies free off one side of the stage comes back in from behind the other
+    if (this.wings) this.wingsWrap();
     // puppets: saved, lost, stuck
     for (const p of this.puppets) {
       if (p.mode !== 'phys') continue;
-      p.free = !this.hasStrings(p.id);
+      p.free = !this.hasStrings(p.id) && !this.heldUp(p.id);
       const cx = (p.x[LS] + p.x[RS] + p.x[LP] + p.x[RP]) / 4, cy = (p.y[LS] + p.y[RS] + p.y[LP] + p.y[RP]) / 4;
       if (!p.free) { p.restT = 0; continue; }
       if (cy > this.H + 90 || cx < -320 || cx > this.W + 320) {
@@ -1586,6 +1771,7 @@
     p.walkDur = Math.abs(d.x - p.standX) / 64;
     p.dir = d.x >= p.standX ? 1 : -1;
     this.events.push({ type: 'save', id: p.id, x: p.standX, y: p.floorY, safe: this.allSafe() });
+    for (const s of this.strings) if (s.alive && s.hand && this.touches(s, p.id)) { s.alive = false; s.t = this.t; this.events.push({ type: 'letgo', x: this.ex(s.A), y: this.ey(s.A), id: s.id }); }
     for (const c of this.chains) {
       // what still hung from her drops away and is gone at once, so no loose ends scrawl across the stage after her
       if (c.pinA && c.pinA.t === 'p' && c.pinA.id === p.id) { c.pinA = null; c.fade = true; c.quick = true; }
@@ -1946,9 +2132,151 @@
     h.rel = true;
     return true;
   };
+  // skittles: a standing one is knocked over by the first touch
+  World.prototype.knock = function (q, by) {
+    if (!q.up) return;
+    q.up = false; q.t = this.t;
+    q.pax = q.ax; q.pay = q.ay; q.pbx = q.bx; q.pby = q.by;
+    this.events.push({ type: 'knock', id: q.id, x: (q.ax + q.bx) / 2, y: (q.ay + q.by) / 2, by });
+  };
+  // push a body point (inverse mass im, moved by mv) and a skittle apart along a contact h (u: where along the skittle)
+  World.prototype.pinPush = function (q, h, im, mv) {
+    const fa = 1 - h.u, fb = h.u, wa = q.im * fa, wb = q.im * fb, W = im + wa * fa + wb * fb, lam = h.pen / (W || 1e-9);
+    mv(h.nx * lam * im, h.ny * lam * im);
+    q.ax -= h.nx * lam * wa; q.ay -= h.ny * lam * wa; q.bx -= h.nx * lam * wb; q.by -= h.ny * lam * wb;
+  };
+  World.prototype.solvePins = function () {
+    const P = this.pins;
+    for (const q of P) {
+      if (q.up) continue;
+      // rigid
+      const dx = q.bx - q.ax, dy = q.by - q.ay, d = Math.sqrt(dx * dx + dy * dy) || 1e-9, df = (d - q.len) / d / 2;
+      q.ax += dx * df; q.ay += dy * df; q.bx -= dx * df; q.by -= dy * df;
+      // against the ledges (plates and the rims of hoops too; not the gold strings)
+      const n = Math.max(2, Math.ceil(q.len / 5));
+      for (const pl of this.platforms) {
+        if (pl.off || pl.harp != null) continue;
+        const R = q.r + pl.r;
+        if (Math.max(q.ax, q.bx) < pl.minx - R || Math.min(q.ax, q.bx) > pl.maxx + R || Math.max(q.ay, q.by) < pl.miny - R || Math.min(q.ay, q.by) > pl.maxy + R) continue;
+        for (let k = 0; k <= n; k++) {
+          const u = k / n, qx = q.ax + (q.bx - q.ax) * u, qy = q.ay + (q.by - q.ay) * u;
+          let t = ((qx - pl.x1) * pl.dx + (qy - pl.y1) * pl.dy) * pl.invL2;
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const cx = pl.x1 + t * pl.dx, cy = pl.y1 + t * pl.dy;
+          let nx = qx - cx, ny = qy - cy;
+          const d2 = nx * nx + ny * ny;
+          if (d2 >= R * R) continue;
+          let dd = Math.sqrt(d2);
+          if (dd < 1e-6) { nx = pl.nx; ny = pl.ny; dd = 0; } else { nx /= dd; ny /= dd; }
+          const pen = R - dd, fa = 1 - u, fb = u, c = pen / (fa * fa + fb * fb);
+          q.ax += nx * c * fa; q.ay += ny * c * fa; q.bx += nx * c * fb; q.by += ny * c * fb;
+          if (u < 0.34) q.gA = 1;
+          if (u > 0.66) q.gB = 1;
+        }
+      }
+    }
+    // skittle against skittle: a falling one knocks the next
+    for (let a = 0; a < P.length; a++) for (let b = a + 1; b < P.length; b++) {
+      const A = P[a], B = P[b];
+      if (A.up && B.up) continue;
+      const st = closestSS(A.ax, A.ay, A.bx, A.by, B.ax, B.ay, B.bx, B.by);
+      const ax = A.ax + (A.bx - A.ax) * st[0], ay = A.ay + (A.by - A.ay) * st[0], bx = B.ax + (B.bx - B.ax) * st[1], by = B.ay + (B.by - B.ay) * st[1];
+      let nx = bx - ax, ny = by - ay;
+      const d = Math.sqrt(nx * nx + ny * ny), R = A.r + B.r;
+      if (d >= R) continue;
+      if (A.up) this.knock(A, -2); if (B.up) this.knock(B, -2);
+      if (d < 1e-6) { nx = 1; ny = 0; } else { nx /= d; ny /= d; }
+      const pen = R - d, ua = st[0], ub = st[1];
+      const wa1 = A.im * (1 - ua), wa2 = A.im * ua, wb1 = B.im * (1 - ub), wb2 = B.im * ub;
+      const W = wa1 * (1 - ua) + wa2 * ua + wb1 * (1 - ub) + wb2 * ub, lam = pen / (W || 1e-9);
+      A.ax -= nx * lam * wa1; A.ay -= ny * lam * wa1; A.bx -= nx * lam * wa2; A.by -= ny * lam * wa2;
+      B.ax += nx * lam * wb1; B.ay += ny * lam * wb1; B.bx += nx * lam * wb2; B.by += ny * lam * wb2;
+    }
+  };
+
+  // a hoop flown through: it lights, and opens or starts what it is wired to
+  World.prototype.hoopDone = function (h, p) {
+    h.done = true; h.doneT = this.t;
+    this.events.push({ type: 'hoop', id: h.id, x: h.x, y: h.y, pid: p ? p.id : -1 });
+    for (const k of h.runs) if (this.rigT0[k] === Infinity) { this.rigT0[k] = this.t; this.events.push({ type: 'start', rig: k }); }
+    for (const k of h.fans) { const fn = this.fans[k]; if (fn && !fn.on) { fn.on = true; fn.onT = this.t; this.events.push({ type: 'fan', id: k, x: fn.x, y: fn.y }); } }
+    for (const k of h.rel) this.cutString(k, 0.02, 'release');
+    for (const k of h.bags) this.openBag(k);
+    if (h.gates.length) this.updateGates();
+  };
+  // a sandbag's hole opens: the sand starts to run
+  World.prototype.openBag = function (k) {
+    const w = this.weights[k];
+    if (!w || !w.sand || w.leak) return;
+    w.leak = true; w.leakT = this.t;
+    this.events.push({ type: 'leak', weight: k, x: w.x, y: w.y });
+  };
+  // the folds of a curtain, gathered by g (0 spread out .. 1 bunched at its side)
+  World.prototype.placeCurtain = function (c, g, first) {
+    c.g = g;
+    const n = c.n, full = (c.x2 - c.x1) / (n - 1), sp = full + (c.bunch - full) * g;
+    for (let k = 0; k < n; k++) {
+      const pl = this.platforms[c.folds[k]], x = c.side > 0 ? c.x2 - (n - 1 - k) * sp : c.x1 + k * sp, x0 = pl.x1;
+      setSeg(pl, x, c.y1 + 3, x, c.y2, 1, 0);
+      pl.vx = first ? 0 : x - x0; pl.vy = 0;
+    }
+  };
+  World.prototype.moveCurtains = function () {
+    for (const c of this.curtains) {
+      let g = 0;
+      for (const h of this.handles) if (h.curtain === c.id) g = Math.max(g, h.pull / (h.max || 1));
+      if (Math.abs(g - c.g) > 1e-9) this.placeCurtain(c, clamp(g, 0, 1), false);
+      else for (const k of c.folds) this.platforms[k].vx = 0;
+    }
+  };
+  // the wings: a free puppet (with whoever holds her hand) or a free sandbag that has gone off one side, between the
+  // wings' heights, is put back in behind the other side, as fast as it went
+  World.prototype.wingsWrap = function () {
+    const wg = this.wings, m = wg.m, W = this.W, span = W + 2 * m;
+    const moved = new Set();
+    for (const p of this.puppets) {
+      if (p.mode !== 'phys' || moved.has(p.id) || this.hasStrings(p.id) || this.heldUp(p.id)) continue;
+      const c = G2T(p);
+      if (c[1] < wg.y1 || c[1] > wg.y2) continue;
+      const dx = c[0] < -m ? span : c[0] > W + m ? -span : 0;
+      if (!dx) continue;
+      const group = [p.id].concat(this.handsOf(p.id));
+      for (const id of group) {
+        if (moved.has(id)) continue;
+        moved.add(id);
+        const q = this.puppets[id];
+        for (let i = 0; i < NP; i++) { q.x[i] += dx; q.px[i] += dx; }
+        q.hp = null;
+        this.shiftChains('p', id, dx);
+      }
+      this.events.push({ type: 'wing', side: dx > 0 ? 'l' : 'r', y: c[1], id: p.id, ids: group });
+    }
+    for (const w of this.weights) {
+      if (w.gone || w.y < wg.y1 || w.y > wg.y2) continue;
+      let tied = false;
+      for (const s of this.strings) if (s.alive && ((s.A.t === 'w' && s.A.id === w.id) || (s.B.t === 'w' && s.B.id === w.id))) { tied = true; break; }
+      if (tied) continue;
+      const dx = w.x < -m ? span : w.x > W + m ? -span : 0;
+      if (!dx) continue;
+      w.x += dx; w.px += dx;
+      this.shiftChains('w', w.id, dx);
+      this.events.push({ type: 'wing', side: dx > 0 ? 'l' : 'r', y: w.y, weight: w.id });
+    }
+  };
+
+  // the loose ends of cut strings that trail from a body go round with it
+  World.prototype.shiftChains = function (t, id, dx) {
+    const on = (e) => !!e && e.t === t && e.id === id;
+    for (const c of this.chains) {
+      if (!on(c.pinA) && !on(c.pinB)) continue;
+      for (let k = 0; k < c.n; k++) { c.x[k] += dx; c.px[k] += dx; }
+    }
+  };
+
   World.prototype.step = function () {
     if (this.status === 'won') return;
     if (this.handles.length) this.moveHandles();
+    if (this.curtains.length) this.moveCurtains();
     if (this.harps.length) this.moveHarps();
     if (this.cars) this.moveCars();
     this.moveRigs(this.t + DT);

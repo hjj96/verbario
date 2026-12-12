@@ -70,7 +70,7 @@
 
   // ---------- sound: everything is synthesised ----------
   const Sound = (function () {
-    let ac = null, master = null, noise = null, steady = null, pourN = null, verbIn = null;
+    let ac = null, master = null, noise = null, steady = null, pourN = null, verbIn = null, trickleN = null;
     const cache = new Map();
     // G major pentatonic, low to high: a short string sings higher
     const SCALE = [196.0, 220.0, 246.94, 293.66, 329.63, 392.0, 440.0, 493.88, 587.33, 659.25, 783.99];
@@ -414,6 +414,77 @@
         pourN.g.gain.cancelScheduledValues(t); pourN.g.gain.setTargetAtTime(on ? 0.045 : 0.0001, t, on ? 0.08 : 0.18);
         pourN.f.frequency.setTargetAtTime(down ? 480 : 1150, t, 0.12);
       },
+      // the wings: a rush of air past heavy cloth, carried from the side she went out at to the side she comes in at
+      whoosh(x0, x1) {
+        if (!ac || !steady) return;
+        const t = ac.currentTime, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+        src.buffer = steady; src.loop = true;
+        f.type = 'bandpass'; f.Q.value = 0.8;
+        f.frequency.setValueAtTime(420, t); f.frequency.exponentialRampToValueAtTime(1300, t + 0.12); f.frequency.exponentialRampToValueAtTime(380, t + 0.36);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.07); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+        src.connect(f); f.connect(g);
+        if (ac.createStereoPanner) {
+          const p = ac.createStereoPanner(), pan = (x) => clamp((x / W) * 1.6 - 0.8, -0.8, 0.8);
+          p.pan.setValueAtTime(pan(x0), t); p.pan.linearRampToValueAtTime(pan(x1), t + 0.3);
+          g.connect(p); p.connect(master);
+        } else g.connect(master);
+        if (verbIn) { const s = ac.createGain(); s.gain.value = 0.3; g.connect(s); s.connect(verbIn); }
+        src.start(t); src.stop(t + 0.42);
+      },
+      // a skittle knocked: a dry wooden tok
+      knock(x) {
+        if (!ac) return;
+        tone(780 + Math.random() * 120, 0, 0.07, 'triangle', 0.12, 520, x, 0.25);
+        tone(1900, 0, 0.025, 'sine', 0.04, null, x, 0.2);
+      },
+      // a skittle comes down on the boards: a lower clack and its little bounce
+      clack(x) {
+        if (!ac) return;
+        tone(330 + Math.random() * 40, 0, 0.09, 'triangle', 0.14, 220, x, 0.3);
+        tone(420, 0.085, 0.06, 'triangle', 0.05, 300, x, 0.3);
+        if (!noise) return;
+        const t = ac.currentTime, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+        src.buffer = noise; f.type = 'bandpass'; f.frequency.value = 1400; f.Q.value = 1.5;
+        g.gain.setValueAtTime(0.09, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+        src.connect(f); f.connect(g); out(g, x, 0.2); src.start(t); src.stop(t + 0.07);
+      },
+      // a hoop lights: three bright tines going up, a little bell of the circus
+      hoop(x) { if (!ac) return; tine(1318.5, 0, 0.07, x); tine(1975.5, 0.06, 0.05, x); tine(2637, 0.12, 0.03, x); },
+      // two hands meet: a soft muffled clap (vol: quieter when they let go)
+      clasp(x, vol) {
+        if (!ac || !noise) return;
+        const v = vol || 1, t = ac.currentTime, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+        src.buffer = noise; f.type = 'bandpass'; f.frequency.value = 1100; f.Q.value = 0.9;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2 * v, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+        src.connect(f); f.connect(g); out(g, x, 0.3); src.start(t); src.stop(t + 0.09);
+        tone(240, 0, 0.12, 'sine', 0.07 * v, 190, x, 0.25);
+      },
+      // the plug of a sandbag pops out
+      pop(x) { if (!ac) return; tone(900, 0, 0.06, 'sine', 0.1, 1500, x, 0.2); tone(1800, 0.01, 0.03, 'triangle', 0.03, null, x, 0.2); },
+      // a little curtain drawn along its rail: a short soft swish of cloth
+      swish(x) {
+        if (!ac || !steady) return;
+        const t = ac.currentTime, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+        src.buffer = steady; src.loop = true; f.type = 'bandpass'; f.Q.value = 0.8;
+        f.frequency.setValueAtTime(700, t); f.frequency.exponentialRampToValueAtTime(1500, t + 0.3);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.1); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+        src.connect(f); f.connect(g); out(g, x, 0.35); src.start(t); src.stop(t + 0.45);
+      },
+      // sand running out of a bag: a fine hiss for as long as it runs
+      trickle(on) {
+        if (!ac || !steady) return;
+        if (!trickleN) {
+          if (!on) return;
+          const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+          src.buffer = steady; src.loop = true; f.type = 'highpass'; f.frequency.value = 3800; g.gain.value = 0.0001;
+          src.connect(f); f.connect(g); out(g, W / 2, 0.15); src.start();
+          trickleN = { src, f, g, on: false };
+        }
+        if (trickleN.on === on) return;
+        trickleN.on = on;
+        const t = ac.currentTime;
+        trickleN.g.gain.cancelScheduledValues(t); trickleN.g.gain.setTargetAtTime(on ? 0.03 : 0.0001, t, on ? 0.05 : 0.12);
+      },
       // wood or rope under a load; quiet and far off (vol, wet) it is the old house itself creaking somewhere in the dark
       creak(x, vol, wet) {
         if (!ac) return;
@@ -613,7 +684,12 @@
     const fo = w.fans.length ? Uint8Array.from(w.fans.map((f) => (f.on ? 1 : 0))) : null;
     const hp = w.harps.length ? Float32Array.from(w.harps.map((h) => h.depth)) : null;
     const cx = w.cars ? Float32Array.from(w.rigs.map((r) => (r.t === 'car' ? r.x : 0))) : null;
-    return { t: w.t, pos, meta, alive, hooks, sparks, wts, pk, pls, hd, cn, fo, hp, cx };
+    // the new things: skittles, how far each little curtain is drawn, which hoops are lit, what each sandbag weighs
+    const pn = w.pins.length ? Float32Array.from(w.pins.flatMap((q) => [q.ax, q.ay, q.bx, q.by])) : null;
+    const cg = w.curtains.length ? Float32Array.from(w.curtains.map((c) => c.g)) : null;
+    const ho = w.hoops.length ? Uint8Array.from(w.hoops.map((h) => (h.done ? 1 : 0))) : null;
+    const wm = w.weights.some((q) => q.sand) ? Float32Array.from(w.weights.map((q) => q.m)) : null;
+    return { t: w.t, pos, meta, alive, hooks, sparks, wts, pk, pls, hd, cn, fo, hp, cx, pn, cg, ho, wm };
   }
   // static description of a string, enough to redraw it from any recorded frame
   function stringInfo(s, w) {
@@ -838,6 +914,7 @@
     state = 'play'; firstCut = false; lostTimer = 0; wonTimer = 0; slowT = 0; timeScale = 1; doorBoost = 0; greyNudge = 0;
     fx.length = 0;
     spots.length = 0;
+    wingRip.length = 0;
     tautMem.clear();
     winK = 0;
     if (firstOpenDone) { drapeT = -1; drapeClose = false; }
@@ -1107,10 +1184,10 @@
         case 'press': {
           Sound.tink(ev.x); Sound.tick(ev.x);
           fx.push({ kind: 'ring', x: ev.x, y: ev.y, life: 0.4, max: 0.4, r0: 6, r1: 24, color: COL.ink });
-          // the click sparks off both ends of the cap, out and away from its face: clear of whatever came down on it
+          // the click sparks off both ends of the pane, out and away from its face: clear of whatever came down on it
           const pl = world.platforms[ev.pl];
           if (pl) {
-            const fxn = pl.nx * pl.face, fyn = pl.ny * pl.face, ux = (pl.x2 - pl.x1) / pl.L, uy = (pl.y2 - pl.y1) / pl.L, o = C.PLAT_R - 2.5;
+            const fxn = pl.nx * pl.face, fyn = pl.ny * pl.face, ux = (pl.x2 - pl.x1) / pl.L, uy = (pl.y2 - pl.y1) / pl.L, o = C.PLAT_R - 1.4;
             for (let k = 0; k < 8; k++) {
               const s = k % 2 ? 1 : -1, ex = s > 0 ? pl.x2 : pl.x1, ey = s > 0 ? pl.y2 : pl.y1, a = 0.25 + 0.9 * Math.random(), v = 60 + Math.random() * 80;
               const dx = ux * s * Math.cos(a) + fxn * Math.sin(a), dy = uy * s * Math.cos(a) + fyn * Math.sin(a);
@@ -1120,6 +1197,52 @@
           buzz(6);
           break;
         }
+        case 'hoop': {
+          const h = world.hoops[ev.id];
+          Sound.hoop(ev.x);
+          if (h) {
+            fx.push({ kind: 'ring', x: h.x, y: h.y, life: 0.5, max: 0.5, r0: h.r * 0.5, r1: h.r * 1.5, color: COL.ink });
+            burst(h.x, h.y, 10, COL.ink, 110, 0.5, 1.4, 0);
+          }
+          buzz(8);
+          break;
+        }
+        case 'grip':
+          Sound.clasp(ev.x);
+          fx.push({ kind: 'ring', x: ev.x, y: ev.y, life: 0.35, max: 0.35, r0: 3, r1: 14, color: COL.ink });
+          buzz(6);
+          break;
+        case 'letgo':
+          Sound.clasp(ev.x, 0.45);
+          break;
+        case 'wing': {
+          // out behind one wing, in from behind the other: both hems stir, and her spot goes round with her rather than
+          // sweep across the stage
+          const xo = ev.side === 'l' ? 0 : W, xi = ev.side === 'l' ? W : 0, dx = (ev.side === 'l' ? 1 : -1) * (W + 32);
+          Sound.whoosh(xo, xi);
+          wingRip.push({ side: ev.side, y: ev.y, t: clock }, { side: ev.side === 'l' ? 'r' : 'l', y: ev.y, t: clock + 0.06 });
+          for (const id of ev.ids || []) if (spots[id]) spots[id].x += dx;
+          buzz(4);
+          break;
+        }
+        case 'knock':
+          Sound.knock(ev.x);
+          buzz(3);
+          break;
+        case 'pinfall':
+          Sound.clack(ev.x);
+          dust(ev.x, ev.y, 380);
+          break;
+        case 'leak': {
+          // the plug drops out of the bag
+          const w = world.weights[ev.weight];
+          Sound.pop(ev.x);
+          if (w) fx.push({ kind: 'dot', x: w.x, y: w.y + w.r + 1.5, vx: (Math.random() - 0.5) * 30, vy: 20, life: 0.5, max: 0.5, size: 1.6, color: COL.light, grav: 600 });
+          break;
+        }
+        case 'emptied':
+          Sound.tick(ev.x);
+          break;
         case 'gate':
           Sound.thud(260, ev.x);
           break;
@@ -1614,10 +1737,46 @@
     return q.k * Math.exp(-a * 9) * Math.cos(a * 34);
   }
   function drawWeights() {
-    for (const w of world.weights) if (!w.gone) { if (w.lift) balloon(w.x, w.y, w.r); else if (isLantern(w.id)) lantern(w.x, w.y, w.r); else sandbag(w.x, w.y, w.r, squashOf(w.id)); }
+    for (const w of world.weights) if (!w.gone) { drawWeightAt(w, w.x, w.y, squashOf(w.id), w.m); if (w.sand) sandStream(w); }
   }
   // a sandbag that is a light of the stage ({ weight: k } among the lights) is a lantern: a dark frame round a warm glass
   const isLantern = (id) => (world.lightDefs || []).some((L) => L.weight === id);
+  // any weight at (x, y): a balloon, a lantern or a sandbag (sq: how squashed; m: what it weighs now, for the sand in it)
+  function drawWeightAt(w, x, y, sq, m) {
+    if (w.lift) { balloon(x, y, w.r); return; }
+    if (isLantern(w.id)) { lantern(x, y, w.r); return; }
+    sandbag(x, y, w.r, sq);
+    if (w.sand) sandFill(w, x, y, w.r, sq, m);
+  }
+  // a sandbag with a hole: its sand shows inside it (a lighter grey, down to how much is left), a plug in the hole while
+  // it waits, and a thin run of grains under it while it runs out
+  function sandFill(w, x, y, r, sq, m) {
+    sandInside(x, y, r, sq, clamp((m - w.empty) / Math.max(1e-6, w.m0 - w.empty), 0, 1), w.leak, lightAt(x, y));
+  }
+  function sandInside(x, y, r, sq, frac, leak, k) {
+    const sx = sq ? 1 + sq : 1, sy = sq ? 1 - sq : 1, cy = y + r * (1 - sy), bottom = cy + r * sy;
+    if (frac > 0.01) {
+      const top = bottom - 2 * r * sy * (0.08 + 0.74 * frac);
+      ctx.save(); ctx.beginPath(); ctx.ellipse(x, cy, Math.max(1, r * sx - 1.2), Math.max(1, r * sy - 1.2), 0, 0, PI2); ctx.clip();
+      ctx.fillStyle = litRGB(LIGHT_RGB, k); ctx.fillRect(x - r * sx, top, 2 * r * sx, bottom - top + 1);
+      ctx.fillStyle = litRGB(STEEL_RGB, k); ctx.fillRect(x - r * sx, top, 2 * r * sx, 0.9);
+      ctx.restore();
+    }
+    if (!leak && frac > 0.01) { ctx.fillStyle = litRGB(RIM_RGB, k); ctx.fillRect(x - 1.7, bottom - 0.8, 3.4, 3); }
+    else { ctx.fillStyle = COL.void; ctx.beginPath(); ctx.arc(x, bottom - 1.6, 1.1, 0, PI2); ctx.fill(); }
+  }
+  function sandStream(w) {
+    if (!w.leak || w.m <= w.empty + 1e-3) return;
+    const x = w.x, hy = w.y + w.r - 0.4, below = ledgeBelow(x, hy + 2), L = clamp((below ? below.y : hy + 90) - hy, 3, 140);
+    ctx.fillStyle = litRGB(LIGHT_RGB, lightAt(x, hy + Math.min(L, 40) / 2));
+    const ph = reduced ? 0 : (clock * 160) % 4;
+    for (let d = ph; d < L; d += 4) {
+      const wob = reduced ? 0 : Math.sin((hy + d) * 0.6 - clock * 11) * 0.45 * Math.min(1, d / 30);
+      ctx.fillRect(x - 0.6 + wob, hy + d, 1.2, Math.min(2.1, L - d));
+    }
+    // a little puff where it lands
+    if (below && !reduced && Math.random() < 0.3) fx.push({ kind: 'dot', x: x + (Math.random() - 0.5) * 3, y: below.y - 0.5, vx: (Math.random() - 0.5) * 40, vy: -10 - Math.random() * 25, life: 0.3, max: 0.3, size: 0.7 + Math.random() * 0.6, color: COL.light, grav: 400 });
+  }
   const WARM = '255,233,196';
   function lantern(x, y, r) {
     ctx.fillStyle = COL.thing;
@@ -1784,7 +1943,7 @@
     const chains = slideChainsOf(world), T = world.t, segs = [];
     if (world.hasPlates) drawLinks();
     for (const pl of world.platforms) {
-      if (pl.harp != null || pl.pad || pl.plate || pl.slide || pl.inChain) continue;
+      if (pl.harp != null || pl.pad || pl.plate || pl.slide || pl.inChain || pl.rim != null || pl.fold != null) continue;
       if (pl.gate) { const sh = gateShown(pl, T); if (sh > 0.01) segs.push([pl.x1, pl.y1, pl.x1 + (pl.x2 - pl.x1) * sh, pl.y1 + (pl.y2 - pl.y1) * sh, pl.r * 2]); continue; }
       segs.push([pl.x1, pl.y1, pl.x2, pl.y2, pl.r * 2]);
     }
@@ -1803,7 +1962,7 @@
     if (slideFor === w) return slideChains;
     const segs = w.platforms.filter((q) => q.slide && q.harp == null), used = new Set(), chains = [];
     // plain ledges that a slope runs into end to end are drawn as part of its curve, so the joint is rounded too
-    const plain = w.platforms.filter((q) => !q.slide && q.harp == null && !q.gate && !q.plate && !q.pad && !q.mover);
+    const plain = w.platforms.filter((q) => !q.slide && q.harp == null && !q.gate && !q.plate && !q.pad && !q.mover && q.rim == null && q.fold == null);
     for (const q of plain) q.inChain = false;
     const near = (a, x, y) => Math.hypot(a[0] - x, a[1] - y) < 3;
     for (const sg of segs) {
@@ -1911,23 +2070,57 @@
       dots(L.x - (dx / D) * 12, L.y - (dy / D) * 12, j + 1, -dy / D, dx / D);
     }
   }
-  // a button: a dark slot on its ledge and a light grey cap in it; weight on it pushes the cap down with a click (a short
-  // overshoot), it flashes white and stays down, a darker grey (a 'hold' button rises again when the weight goes)
-  function drawButton(pl, T) {
-    const ago = T - pl.pressT, L = Math.hypot(pl.x2 - pl.x1, pl.y2 - pl.y1) || 1, ux = (pl.x2 - pl.x1) / L, uy = (pl.y2 - pl.y1) / L;
-    // the cap's face is where a weight or a foot rests (PLAT_R out from the plate's line, less what it has gone in), so
-    // nothing hangs over it with a gap; fax, fay point out of the slot, towards what presses it (down for a plate under a
-    // ledge, that a balloon pushes up). cap, box: how far out the middle lines of the cap and of its slot lie
-    const down = C.plateSink(pl, T), fax = pl.nx * pl.face, fay = pl.ny * pl.face, cap = C.PLAT_R - 2.5 - down, box = C.PLAT_R - 4.7;
-    const cx1 = pl.x1 + fax * cap, cy1 = pl.y1 + fay * cap, cx2 = pl.x2 + fax * cap, cy2 = pl.y2 + fay * cap;
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = COL.bar; ctx.lineWidth = 7;
-    line(pl.x1 - ux * 2 + fax * box, pl.y1 - uy * 2 + fay * box, pl.x2 + ux * 2 + fax * box, pl.y2 + uy * 2 + fay * box);
-    const fl = pl.pressed ? Math.max(0, 1 - ago / 0.35) : 0;
-    if (fl > 0) { ctx.strokeStyle = 'rgba(255,255,255,' + (0.35 * fl).toFixed(3) + ')'; ctx.lineWidth = 12; line(cx1, cy1, cx2, cy2); }
-    ctx.strokeStyle = pl.pressed ? (fl > 0 ? COL.ink : COL.cable) : COL.light; ctx.lineWidth = 5;
-    line(cx1, cy1, cx2, cy2);
+  // a plate's own frame: s along it (0 at its first end, L at the other), h out of its line towards whatever presses it;
+  // the face it is pressed on lies PLAT_R out, less what it has gone in; the ledge it is set in begins at h = -1
+  const LIGHT_RGB = rgbOf(COL.light), STEEL_RGB = rgbOf(COL.steel), BAR_RGB = rgbOf(COL.bar);
+  function plateFrame(pl) {
+    const L = pl.L, ux = (pl.x2 - pl.x1) / L, uy = (pl.y2 - pl.y1) / L, fx = pl.nx * pl.face, fy = pl.ny * pl.face;
+    return { L, P: (s, h) => [pl.x1 + ux * s + fx * h, pl.y1 + uy * s + fy * h] };
   }
+  function frRect(F, s0, s1, h0, h1, r) {
+    const a = F.P(s0, h0), b = F.P(s1, h0), c = F.P(s1, h1), d = F.P(s0, h1);
+    r = Math.max(0, Math.min(r, Math.abs(s1 - s0) / 2, Math.abs(h1 - h0) / 2));
+    ctx.beginPath(); ctx.moveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+    ctx.arcTo(b[0], b[1], c[0], c[1], r); ctx.arcTo(c[0], c[1], d[0], d[1], r); ctx.arcTo(d[0], d[1], a[0], a[1], r); ctx.arcTo(a[0], a[1], b[0], b[1], r);
+    ctx.closePath();
+  }
+  function frLine(F, s0, h0, s1, h1) { const a = F.P(s0, h0), b = F.P(s1, h1); line(a[0], a[1], b[0], b[1]); }
+  const mixRGB = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k].map(Math.round);
+  function glowAt(x, y, r, a) {
+    if (a <= 0.004 || r <= 0) return;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, 'rgba(255,255,255,' + a.toFixed(3) + ')'); g.addColorStop(0.45, 'rgba(255,255,255,' + (a * 0.35).toFixed(3) + ')'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, PI2); ctx.fill();
+  }
+  // how lit a plate is: 1 while it is down (a 'hold' plate lets it go out quickly when let go)
+  const plateOn = (pl, T) => (pl.pressed ? 1 : pl.pressT > -1 ? Math.max(0, 1 - (T - pl.pressT) / 0.16) : 0);
+  // a pane of frosted glass on a low dark stand: waiting, it floats a little above the stand; pressed, it sits down on
+  // it and lights up, a soft white light that stays (it blooms once as it comes on)
+  function drawButton(pl, T) {
+    const F = plateFrame(pl), L = F.L, face = C.PLAT_R - C.plateSink(pl, T), m = F.P(L / 2, 0), k = lightAt(m[0], m[1]);
+    const th = 3.3;
+    ctx.lineCap = 'round';
+    ctx.fillStyle = litRGB(THING_RGB, k); frRect(F, -2, L + 2, -2, -0.4, 1); ctx.fill();
+    ctx.strokeStyle = litRGB(RIM_RGB, k); ctx.lineWidth = 0.7; frLine(F, -1, -0.75, L + 1, -0.75);
+    ctx.fillStyle = COL.void; frRect(F, 0.6, L - 0.6, -0.6, face - th + 0.2, 0.5); ctx.fill();
+    drawPane(pl, T, k);
+  }
+  // the pane itself, and its light; a lit pane is a light of its own: on a dark stage it is drawn again over the dark
+  function drawPane(pl, T, k) {
+    const F = plateFrame(pl), L = F.L, ago = T - pl.pressT, face = C.PLAT_R - C.plateSink(pl, T), th = 3.3;
+    const on = plateOn(pl, T), bloom = pl.pressed ? Math.max(0, 1 - ago / 0.5) : 0;
+    if (on > 0) {
+      // the light: a long soft glow round the pane
+      const c = F.P(L / 2, face - th / 2);
+      ctx.save(); ctx.translate(c[0], c[1]); ctx.scale(1, 0.42);
+      glowAt(0, 0, L / 2 + 7 + 6 * bloom, (0.3 + 0.35 * bloom) * on);
+      ctx.restore();
+    }
+    const base = mixRGB([132, 132, 132], [246, 243, 236], on);
+    ctx.fillStyle = on > 0.5 ? 'rgb(' + base.join(',') + ')' : litRGB(base, k); frRect(F, 0, L, face - th, face, 1.2); ctx.fill();
+    ctx.strokeStyle = on > 0.5 ? '#ffffff' : litRGB(STEEL_RGB, k); ctx.lineWidth = 0.75; frLine(F, 1.4, face - 0.45, L - 1.4, face - 0.45);
+  }
+
   // a gate: a ledge or a wall that slides into its first end when its plate is pressed (or out of it, for 'inv')
   // how much of a gate is out: it folds into its first end
   function gateShown(pl, T) {
@@ -2039,7 +2232,7 @@
   function drawStrings(t) {
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (const s of world.strings) {
-      if (!s.alive) continue;
+      if (!s.alive || s.hand) continue;
       let pts = s.kind === 'pulley' ? ropeOver([world.ex(s.A), world.ey(s.A)], [world.ex(s.B), world.ey(s.B)], s.K, s.span > 1 ? s.K2 : null, s.wrap) : world.stringPath(s, 16), strain = 0;
       for (const p of world.puppets) if (p.heavy && p.strain > 0 && p.strainS === s.id) strain = clamp(p.strain / 0.32, 0, 1);
       if (strain > 0) {
@@ -2336,10 +2529,21 @@
       const pull = pulls ? pulls[k] : h.pull, ry = h.y + pull;
       if (h.kind === 'winch') { drawWinch(h, k, pull); return; }
       if (h.kind === 'valve') { drawValve(h, k, pull); return; }
-      const xs = h.strings.map((i) => world.strings[i]).filter(Boolean).map((st) => st.A.x).concat([h.x]);
-      ctx.strokeStyle = COL.cable; ctx.lineWidth = 2; line(Math.min(...xs), BAR + 1.5, Math.max(...xs), BAR + 1.5);
-      for (const i of h.strings) { const st = world.strings[i]; if (st) drawWheel(st.A.x, BAR - 6); }
-      drawWheel(h.x, BAR - 6);
+      const cu = h.curtain != null ? world.curtains[h.curtain] : null;
+      if (cu) {
+        // a ring that draws a little curtain: its cord comes out of the end of the rail, over a wheel that hangs from the
+        // bar at the height of the rail, and down to the ring
+        const cx = cu.side > 0 ? cu.x2 + 4 : cu.x1 - 4;
+        ctx.strokeStyle = COL.bar; ctx.lineWidth = 3; line(h.x, BAR, h.x, cu.y1);
+        ctx.strokeStyle = COL.cable; ctx.lineWidth = 2; line(cx, cu.y1, h.x, cu.y1);
+        ctx.fillStyle = litAt(h.x, cu.y1); ctx.beginPath(); ctx.arc(h.x, cu.y1, 5, 0, PI2); ctx.fill();
+        ctx.fillStyle = COL.faint; ctx.beginPath(); ctx.arc(h.x, cu.y1, 1.6, 0, PI2); ctx.fill();
+      } else {
+        const xs = h.strings.map((i) => world.strings[i]).filter(Boolean).map((st) => st.A.x).concat([h.x]);
+        ctx.strokeStyle = COL.cable; ctx.lineWidth = 2; line(Math.min(...xs), BAR + 1.5, Math.max(...xs), BAR + 1.5);
+        for (const i of h.strings) { const st = world.strings[i]; if (st) drawWheel(st.A.x, BAR - 6); }
+        drawWheel(h.x, BAR - 6);
+      }
       // the marks it clicks into: grey dots beside its way down
       ctx.fillStyle = COL.thing;
       for (const n of h.notches) { ctx.beginPath(); ctx.arc(h.x - 10, h.y + n, 2.1, 0, PI2); ctx.fill(); }
@@ -2348,7 +2552,7 @@
         const n = nextNotch(h, pull);
         if (n != null && h.y + n - (ry + 10) > 3) { ctx.strokeStyle = COL.bar; ctx.lineWidth = 2.4; line(h.x, ry + 10, h.x, h.y + n); }
       }
-      ctx.strokeStyle = COL.cable; ctx.lineWidth = 2; line(h.x, BAR + 2, h.x, ry - 7);
+      ctx.strokeStyle = COL.cable; ctx.lineWidth = 2; line(h.x, cu ? cu.y1 + 5 : BAR + 2, h.x, ry - 7);
       const gb = [...grabs.values()].find((g) => g.k === k);
       if (gb) {
         ctx.fillStyle = 'rgba(242,238,236,0.14)'; ctx.beginPath(); ctx.arc(h.x, ry, 13, 0, PI2); ctx.fill();
@@ -2357,6 +2561,218 @@
       if (!gb) ringPing(h.x, ry, h.used, k * 1.3);
       ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(h.x, ry, 6.5, 0, PI2); ctx.stroke();
     });
+  }
+
+  // ---------- the circus: hoops, skittles, a little curtain, the wings, hands that hold each other ----------
+  // a hoop seen edge on: a thin ring standing across the stage, its two knobs where it crosses the stage line. The half
+  // behind her is drawn before the puppets and the half in front after them, so that she flies through it. Grey, wound
+  // with dark tape; flown through, it lights up white as a pressed plate does, and stays lit
+  const HOOP_K = 0.3, WARM_RGB = [246, 243, 236];
+  function hoopRing(x, y, r, ux, uy, front, lit, k, bloom) {
+    const a = Math.atan2(uy, ux), rx = r + 1, ry = r * HOOP_K;
+    if (!front && lit > 0) { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.scale(1, 0.5); glowAt(0, 0, rx + 10 + 8 * bloom, (0.2 + 0.3 * bloom) * lit); ctx.restore(); }
+    const base = front ? LIGHT_RGB : THING_RGB, hot = front ? WARM_RGB : [196, 194, 189];
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = lit > 0 ? 'rgb(' + mixRGB(base, hot, lit).join(',') + ')' : litRGB(base, k);
+    ctx.lineWidth = front ? 3.2 : 2.6;
+    // the front half lies on the side of (-uy, ux): below a hoop that lies flat, to the left of an upright one
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, a, front ? 0 : Math.PI, front ? Math.PI : PI2); ctx.stroke();
+    if (!front) return;
+    if (lit < 0.5) {
+      // dark tape wound round the front of it, leaning along the ring
+      ctx.strokeStyle = litRGB(THING_RGB, k); ctx.lineWidth = 1.5;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      for (let i = 1; i <= 5; i++) {
+        const th = (Math.PI * i) / 6, ex = rx * Math.cos(th), ey = ry * Math.sin(th);
+        let tx = -rx * Math.sin(th), ty = ry * Math.cos(th);
+        const tl = Math.hypot(tx, ty) || 1;
+        tx /= tl; ty /= tl;
+        const lx = -ty * 1.9 + tx * 1.1, ly = tx * 1.9 + ty * 1.1;
+        const px = x + ex * ca - ey * sa, py = y + ex * sa + ey * ca, qx = lx * ca - ly * sa, qy = lx * sa + ly * ca;
+        line(px - qx, py - qy, px + qx, py + qy);
+      }
+    }
+    // the knobs: the two hard places where it crosses the stage
+    ctx.fillStyle = lit > 0.5 ? '#ffffff' : litRGB(RIM_RGB, k);
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(x + ux * r * s, y + uy * r * s, 2.7, 0, PI2); ctx.fill(); }
+  }
+  // what a hoop hangs by: a grey cable from the bar to its upper knob (to both knobs, when it lies flat)
+  function hoopHangers(h, k) {
+    const ends = Math.abs(h.uy) > 0.35 ? [h.ay < h.by ? [h.ax, h.ay] : [h.bx, h.by]] : [[h.ax, h.ay], [h.bx, h.by]];
+    ctx.strokeStyle = litRGB(RIM_RGB, k); ctx.lineWidth = 1.3; ctx.lineCap = 'round';
+    for (const e of ends) if (e[1] - BAR > 8) line(e[0], BAR + 1, e[0], e[1] - 3);
+  }
+  // done: from a recorded frame (the rewind), else as they are; onlyLit: the lit ones again, over the dark
+  function drawHoops(T, front, done, onlyLit) {
+    world.hoops.forEach((h, i) => {
+      const lit = done ? done[i] : h.done ? 1 : 0;
+      if (onlyLit && !lit) return;
+      const k = lightAt(h.x, h.y), bloom = !done && h.done ? Math.max(0, 1 - (T - h.doneT) / 0.5) : 0;
+      if (!front && !onlyLit) hoopHangers(h, k);
+      hoopRing(h.x, h.y, h.r, h.ux, h.uy, front, lit, k, bloom);
+    });
+  }
+
+  // a skittle: a light grey bottle shape with a dark band round its neck. It stands on its flat foot until something
+  // knocks it over; then it falls and rolls as one stiff piece. A and B are the ends of its core: the shape reaches r past
+  // them, as the skittle itself does
+  const PIN_W = [[0, 0.7], [0.1, 0.98], [0.3, 1.16], [0.52, 0.84], [0.66, 0.5], [0.8, 0.66], [0.9, 0.6]];
+  const PIN_U = Array.from({ length: 19 }, (_, i) => (0.9 * i) / 18).concat([0.93, 0.955, 0.975, 0.99, 1]);
+  function pinHalf(u) {
+    if (u >= 0.9) { const v = (u - 0.9) / 0.1; return 0.6 * Math.sqrt(Math.max(0, 1 - v * v)); }
+    for (let i = 1; i < PIN_W.length; i++) {
+      if (u > PIN_W[i][0]) continue;
+      const a = PIN_W[i - 1], b = PIN_W[i], t = (u - a[0]) / (b[0] - a[0]), e = t * t * (3 - 2 * t);
+      return a[1] + (b[1] - a[1]) * e;
+    }
+    return 0;
+  }
+  function pinShape(ax, ay, bx, by, r, k) {
+    const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
+    const x0 = ax - ux * r, y0 = ay - uy * r, T = L + 2 * r;
+    const at = (u, s) => { const w = pinHalf(u) * r * s; return [x0 + ux * T * u + nx * w, y0 + uy * T * u + ny * w]; };
+    const path = (oy) => {
+      ctx.beginPath();
+      PIN_U.forEach((u, i) => { const q = at(u, 1); if (i) ctx.lineTo(q[0], q[1] + oy); else ctx.moveTo(q[0], q[1] + oy); });
+      for (let i = PIN_U.length - 1; i >= 0; i--) { const q = at(PIN_U[i], -1); ctx.lineTo(q[0], q[1] + oy); }
+      ctx.closePath();
+    };
+    ctx.fillStyle = COL.void; path(EDGE); ctx.fill();
+    ctx.fillStyle = litRGB(STEEL_RGB, k); path(-EDGE); ctx.fill();
+    ctx.fillStyle = litRGB(LIGHT_RGB, k); path(0); ctx.fill();
+    // the band round its neck
+    const a = at(0.6, 1.05), b = at(0.6, -1.05);
+    ctx.strokeStyle = litRGB(THING_RGB, k); ctx.lineWidth = 1.8; ctx.lineCap = 'butt';
+    line(a[0], a[1], b[0], b[1]);
+    ctx.lineCap = 'round';
+  }
+  // pn: the skittles of a recorded frame (the rewind), else where they are
+  function drawPins(pn) {
+    world.pins.forEach((q, i) => {
+      const o = i * 4, ax = pn ? pn[o] : q.ax, ay = pn ? pn[o + 1] : q.ay, bx = pn ? pn[o + 2] : q.bx, by = pn ? pn[o + 3] : q.by;
+      pinShape(ax, ay, bx, by, q.r, lightAt((ax + bx) / 2, (ay + by) / 2));
+    });
+  }
+
+  // a little curtain (a traveller): grey cloth on a rail, hung in folds; the folds are what stops her. Its ring gathers it:
+  // the folds bunch at one end of the rail, and the hem swings a little behind them as they go
+  function travellerCloth(xs, sw, y1, y2, x1, x2, k) {
+    const n = xs.length, top = y1 + 0.8, bot = y2 + 2.6, X0 = xs[0] - 2.8, X1 = xs[n - 1] + 2.8, span = X1 - X0 || 1;
+    const g = ctx.createLinearGradient(X0, 0, X1, 0), ridge = litRGB(RIM_RGB, k), body = litRGB(THING_RGB, k), dip = litRGB(BAR_RGB, k);
+    g.addColorStop(0, body);
+    for (let j = 0; j < n; j++) {
+      g.addColorStop(clamp((xs[j] - X0) / span, 0, 1), ridge);
+      if (j < n - 1) g.addColorStop(clamp(((xs[j] + xs[j + 1]) / 2 - X0) / span, 0, 1), dip);
+    }
+    g.addColorStop(1, body);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(X0, top); ctx.lineTo(X1, top); ctx.lineTo(X1 + sw[n - 1], bot); ctx.lineTo(xs[n - 1] + sw[n - 1], bot);
+    // the hem: each fold hangs a little lower than the cloth between it and the next
+    for (let j = n - 1; j > 0; j--) {
+      const xa = xs[j] + sw[j], xb = xs[j - 1] + sw[j - 1], d = Math.min(3, Math.abs(xa - xb) * 0.25);
+      ctx.quadraticCurveTo((xa + xb) / 2, bot - d - 0.6, xb, bot);
+    }
+    ctx.lineTo(X0 + sw[0], bot); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = litRGB(LIGHT_RGB, k); ctx.lineWidth = 0.8; ctx.globalAlpha = 0.55;
+    for (let j = 0; j < n; j++) line(xs[j], top + 2.5, xs[j] + sw[j] * 0.9, bot - 1.5);
+    ctx.globalAlpha = 1;
+    // the rail, its end caps and a small ring at the head of each fold
+    ctx.strokeStyle = COL.bar; ctx.lineWidth = 3.2; ctx.lineCap = 'round'; line(x1 - 4, y1, x2 + 4, y1);
+    ctx.fillStyle = litRGB(THING_RGB, k);
+    for (const x of [x1 - 4, x2 + 4]) { ctx.beginPath(); ctx.arc(x, y1, 2.8, 0, PI2); ctx.fill(); }
+    ctx.strokeStyle = litRGB(RIM_RGB, k); ctx.lineWidth = 1.1;
+    for (let j = 0; j < n; j++) { ctx.beginPath(); ctx.arc(xs[j], y1 + 0.6, 1.7, 0, PI2); ctx.stroke(); }
+  }
+  function drawTravellers() {
+    for (const c of world.curtains) {
+      const n = c.folds.length, pls = c.folds.map((i) => world.platforms[i]), xs = pls.map((q) => q.x1);
+      if (!c.sw) { c.sw = new Float32Array(n); c.swT = clock; }
+      const dt = clamp(clock - c.swT, 0, 0.1);
+      c.swT = clock;
+      for (let j = 0; j < n; j++) {
+        const want = reduced ? 0 : clamp(-(pls[j].vx || 0) * 2.4, -6, 6);
+        c.sw[j] += (want - c.sw[j]) * (1 - Math.exp(-dt * (Math.abs(want) > Math.abs(c.sw[j]) ? 14 : 5)));
+      }
+      // what holds the rail up from the bar
+      if (c.y1 - BAR > 5) { ctx.strokeStyle = COL.bar; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; line(c.x1 - 4, BAR, c.x1 - 4, c.y1); line(c.x2 + 4, BAR, c.x2 + 4, c.y1); }
+      travellerCloth(xs, c.sw, c.y1, c.y2, c.x1, c.x2, lightAt((xs[0] + xs[n - 1]) / 2, (c.y1 + c.y2) / 2));
+    }
+  }
+
+  // the wings: tall dark cloth at both sides of the stage, in front of everything. A puppet that flies free off one side
+  // comes back in from behind the other; as she passes behind a wing its hem stirs
+  const wingRip = [], WING_IN = 20;
+  function wingCloth(edge, side, y1, y2, outer, hem) {
+    // heavy dark cloth in a few soft folds that run down it; its inner edge sways with the folds. in: towards the stage
+    const fold = (y) => 1.9 * Math.sin(y * 0.083 + 0.6) + 1.2 * Math.sin(y * 0.041 + 2.1);
+    const at = (y, off) => hem(y) - side * (fold(y) * (1 - off / 30)) + side * off;
+    const run = (off, from) => { for (let y = y1; ; y = Math.min(y2, y + 5)) { const x = at(y, off); if (from && y === y1) ctx.moveTo(x, y); else ctx.lineTo(x, y); if (y >= y2) break; } };
+    ctx.beginPath(); ctx.moveTo(outer, y1); run(0, false); ctx.lineTo(outer, y2); ctx.closePath();
+    const g = ctx.createLinearGradient(edge, 0, edge - side * 60, 0);
+    g.addColorStop(0, '#202020'); g.addColorStop(0.12, '#0e0e0e'); g.addColorStop(0.3, '#191919'); g.addColorStop(0.5, '#0b0b0b'); g.addColorStop(1, '#141414');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // the folds: a ridge that catches a little light, and the deep shade beside it
+    ctx.strokeStyle = '#242424'; ctx.lineWidth = 2.2; ctx.beginPath(); run(8, true); ctx.stroke();
+    ctx.strokeStyle = '#070707'; ctx.lineWidth = 1.6; ctx.beginPath(); run(11.5, true); ctx.stroke();
+    ctx.strokeStyle = '#1e1e1e'; ctx.lineWidth = 2; ctx.beginPath(); run(17, true); ctx.stroke();
+    // the hem
+    ctx.strokeStyle = '#3a3a3a'; ctx.lineWidth = 1; ctx.beginPath(); run(0.5, true); ctx.stroke();
+  }
+  function drawWings() {
+    const wg = world.wings;
+    if (!wg) return;
+    const wl = -ox / sc, wr = (cw - ox) / sc, y1 = Math.max(BAR, wg.y1), y2 = wg.y2;
+    while (wingRip.length && clock - wingRip[0].t > 1.4) wingRip.shift();
+    for (const side of [-1, 1]) {
+      const edge = side < 0 ? WING_IN : W - WING_IN, outer = side < 0 ? Math.min(wl, -60) - 2 : Math.max(wr, W + 60) + 2;
+      const hem = (y) => {
+        let d = reduced ? 0 : 0.6 * Math.sin(y * 0.045 + clock * 0.8 + side);
+        for (const r of wingRip) {
+          if ((r.side === 'l') !== (side < 0)) continue;
+          const age = clock - r.t;
+          if (age < 0) continue;
+          d += 7 * Math.exp(-age * 4) * Math.sin(age * 15) * Math.exp(-((y - r.y) * (y - r.y)) / (2 * 38 * 38));
+        }
+        return edge - side * d;
+      };
+      wingCloth(edge, side, y1, y2, outer, hem);
+      // a wing that starts below the bar hangs from a batten of its own
+      if (y1 > BAR + 3) { ctx.strokeStyle = COL.bar; ctx.lineWidth = 3; ctx.lineCap = 'round'; line(outer, y1, edge - side * 2, y1); }
+    }
+  }
+
+  // an open palm: four small white fingers spread from her hand in a soft breath of light: a free puppet who
+  // flies past takes it. Two hands that hold each other show as one white knot (the thread between them is not drawn)
+  function palmMark(hx, hy, ex, ey, seed) {
+    let dx = hx - ex, dy = hy - ey;
+    const L = Math.hypot(dx, dy) || 1;
+    dx /= L; dy /= L;
+    const br = reduced ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 2.6 + seed);
+    glowAt(hx + dx * 3, hy + dy * 3, 13 + 2 * br, 0.2 + 0.14 * br);
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+    for (const a of [-0.62, -0.2, 0.2, 0.62]) {
+      const c = Math.cos(a), s = Math.sin(a), fx = dx * c - dy * s, fy = dx * s + dy * c;
+      line(hx + fx * 3.4, hy + fy * 3.4, hx + fx * 7.4, hy + fy * 7.4);
+    }
+  }
+  function clasp(x, y) { ctx.fillStyle = COL.ink; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, PI2); ctx.fill(); }
+  // f: a recorded frame (the rewind), else as they are now
+  function drawPalms(f) {
+    for (const q of world.palms) {
+      const P = world.puppets[q.pid], el = q.part === I.LH ? I.LE : I.RE, s = world.strings.find((z) => z.hand && z.palm === q.id);
+      if (f) {
+        const md = f.meta[q.pid * 2 + 1];
+        if (md === 2 || md === 4 || f.meta[q.pid * 2] <= 0.05) continue;
+        const o = q.pid * 26;
+        if (!s || s.id >= f.alive.length) palmMark(f.pos[o + q.part * 2], f.pos[o + q.part * 2 + 1], f.pos[o + el * 2], f.pos[o + el * 2 + 1], q.id);
+        else if (f.alive[s.id]) { const a = endAt(f, s.A), b = endAt(f, s.B); clasp((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
+        continue;
+      }
+      if (P.mode === 'gone' || P.alpha <= 0.05) continue;
+      if (q.state === 'open') palmMark(P.x[q.part], P.y[q.part], P.x[el], P.y[el], q.id);
+      else if (s && s.alive) clasp((world.ex(s.A) + world.ex(s.B)) / 2, (world.ey(s.A) + world.ey(s.B)) / 2);
+    }
   }
 
   // ---------- water ----------
@@ -3466,10 +3882,13 @@
       if (hk.len > 1) { if (hk.k) strokeRubber([[ax, ay], [hx, hy - 4.5]], 1 / (hk.rest || 1), hk.len * (hk.rest || 1)); else line(ax, ay, hx, hy - 4.5); }
       hookLoop(hx, hy, hk.len <= 1);
     }
+    if (world.curtains.length) drawTravellers();
+    if (world.hoops.length) drawHoops(f.t, false, f.ho, false);
+    if (world.pins.length && f.pn) drawPins(f.pn);
     for (let i = 0; i < world.planks.length; i++) drawPlank(f.pk[i * 4], f.pk[i * 4 + 1], f.pk[i * 4 + 2], f.pk[i * 4 + 3], world.planks[i]);
     ctx.lineCap = 'round';
     for (let i = 0; i < f.alive.length; i++) {
-      if (!f.alive[i]) continue;
+      if (!f.alive[i] || (world.strings[i] && world.strings[i].hand)) continue;
       const si = stringInfo(world.strings[i], world), pts = snapPath(si, f);
       if (si.hT != null) { strokeHardening(pts, clamp((f.t - si.h0) / Math.max(1e-6, si.hT - si.h0), 0, 1), 1.5, 2, 1); continue; }
       if (si.elastic) { const a = pts[0], b = pts[pts.length - 1]; strokeRubber(pts, Math.hypot(b[0] - a[0], b[1] - a[1]) / si.len, si.len); continue; }
@@ -3482,7 +3901,7 @@
     if (world.harps.length && f.hp) drawHarps(t, f.hp);
     if (world.fans.length) drawFans(f.t, f.fo);
     if (world.cannons.length) drawCannons(f.t, f.cn);
-    for (let i = 0; i < world.weights.length; i++) if (!f.wts[i * 3 + 2]) (world.weights[i].lift ? balloon : sandbag)(f.wts[i * 3], f.wts[i * 3 + 1], world.weights[i].r);
+    for (let i = 0; i < world.weights.length; i++) if (!f.wts[i * 3 + 2]) drawWeightAt(world.weights[i], f.wts[i * 3], f.wts[i * 3 + 1], 0, f.wm ? f.wm[i] : world.weights[i].m);
     if (world.blades.length) {
       world.placeBlades(f.t);
       for (const b of world.blades) {
@@ -3505,6 +3924,8 @@
       if (f.meta[k * 2 + 1] === 2 || f.meta[k * 2 + 1] === 4) continue;
       fromSnap(f, k); drawBody(GX, GY, s, clamp(f.meta[k * 2], 0, 1), false, world.puppets[k].fragile, pupMotion(world.puppets[k], GX, GY, t));
     }
+    if (world.hoops.length) drawHoops(f.t, true, f.ho, false);
+    if (world.palms.length) drawPalms(f);
   }
 
   // the previous try (or the hint) replayed in sync with the clock of this try
@@ -3816,7 +4237,7 @@
     L.globalCompositeOperation = 'source-over';
     L.strokeStyle = 'rgba(0,0,0,0.85)'; L.fillStyle = 'rgba(0,0,0,0.85)'; L.lineCap = 'round'; L.lineJoin = 'round';
     for (const pl of world.platforms) {
-      if (pl.off || pl.harp != null) continue;
+      if (pl.off || pl.harp != null || pl.rim != null || pl.fold != null) continue;
       L.lineWidth = pl.r * 2; L.beginPath(); L.moveTo(pl.x1 + SH_X, pl.y1 + SH_Y); L.lineTo(pl.x2 + SH_X, pl.y2 + SH_Y); L.stroke();
     }
     for (const b of world.planks) { L.lineWidth = b.r * 2; L.beginPath(); L.moveTo(b.ax + SH_X, b.ay + SH_Y); L.lineTo(b.bx + SH_X, b.by + SH_Y); L.stroke(); }
@@ -4108,11 +4529,15 @@
       S.beginPath(); S.moveTo(c.x, c.y); S.lineTo(c.x - 13, c.y + 25); S.lineTo(c.x + 13, c.y + 25); S.closePath(); S.fill();
       S.save(); S.translate(c.x, c.y); S.rotate((c.ang * Math.PI) / 180); seg(-12, 0, c.len - 4, 0, 22); S.restore();
     }
+    for (const h of world.hoops) { S.lineWidth = 3; S.beginPath(); S.ellipse(h.x, h.y, h.r + 1, h.r * HOOP_K, Math.atan2(h.uy, h.ux), 0, PI2); S.stroke(); }
+    for (const c of world.curtains) { const a = world.platforms[c.folds[0]].x1, b = world.platforms[c.folds[c.folds.length - 1]].x1; S.fillRect(Math.min(a, b) - 2.8, c.y1, Math.abs(b - a) + 5.6, c.y2 - c.y1 + 3); }
+    const rwp = state === 'rewind' && rewind ? rewind.frames[rewind.k].pn : null;
+    world.pins.forEach((q, i) => { const o = i * 4; if (rwp) seg(rwp[o], rwp[o + 1], rwp[o + 2], rwp[o + 3], q.r * 2); else seg(q.ax, q.ay, q.bx, q.by, q.r * 2); });
     for (const h of world.harps) if (h.kind === 'ledge') { const q = C.harpPts(h, h.depth); seg(q[0][0], q[0][1], q[1][0], q[1][1], 10); }
   }
   function castShadows(S, door) {
     for (const pl of world.platforms) {
-      if (pl.off || pl.harp != null) continue;
+      if (pl.off || pl.harp != null || pl.rim != null || pl.fold != null) continue;
       if (door) { shelfShade(S, door, pl.x1, pl.y1, pl.x2, pl.y2, pl.r); continue; }
       S.lineWidth = pl.r * 2; S.beginPath(); S.moveTo(pl.x1, pl.y1); S.lineTo(pl.x2, pl.y2); S.stroke();
     }
@@ -4697,6 +5122,8 @@
       world.t = rewind.frames[rewind.k].t;
     }
     if (state === 'rewind' && rewind && rewind.frames[rewind.k].cx) { const f = rewind.frames[rewind.k].cx; world.rigs.forEach((r, k) => { if (r.t === 'car') r.x = f[k]; }); world.moveRigs(rewind.frames[rewind.k].t); }
+    // a little curtain goes back with its ring
+    if (state === 'rewind' && rewind && rewind.frames[rewind.k].cg) { const f = rewind.frames[rewind.k].cg; world.curtains.forEach((c, k) => world.placeCurtain(c, f[k], true)); }
     // the water goes back with the valves
     if (state === 'rewind' && rewind && rewind.frames[rewind.k].hd && world.pools.length) { const f = rewind.frames[rewind.k].hd; world.handles.forEach((h, k) => { if (h.pool != null && world.pools[h.pool]) world.pools[h.pool].y = world.pools[h.pool].y0 - f[k]; }); }
     drawBackdrop(t);
@@ -4712,6 +5139,7 @@
     if (state === 'rewind') {
       drawRewindScene(t);
       if (world.pools.length) drawWater(t);
+      if (world.wings) drawWings();
     } else {
       drawGhost(t);
       drawSparks(t);
@@ -4726,9 +5154,15 @@
       if (world.harps.length) drawHarps(t, null);
       if (world.handles.length) drawHandles(null);
       if (world.cannons.length) drawCannons(t, null);
+      if (world.curtains.length) drawTravellers();
+      if (world.hoops.length) drawHoops(world.t, false, null, false);
+      if (world.pins.length) drawPins(null);
       drawWeights();
       for (const p of world.puppets) drawPuppet(p, t);
       if (world.pools.length) drawWater(t);
+      if (world.hoops.length) drawHoops(world.t, true, null, false);
+      if (world.palms.length) drawPalms(null);
+      if (world.wings) drawWings();
       if (state === 'cameo' && cameo && cameo.hand == null) { const q = cameoPose(cameo); drawReach(q.x, q.y, q.curl, cameo.t); }
       drawMotes(t);
       drawTutorial(t);
@@ -4791,7 +5225,7 @@
     ctx.globalAlpha = 0.3 * fade + (1 - fade);
     ctx.lineCap = 'round';
     for (const s of world.strings) {
-      if (!s.alive) continue;
+      if (!s.alive || s.hand) continue;
       const pts = s.kind === 'pulley' ? ropeOver([world.ex(s.A), world.ey(s.A)], [world.ex(s.B), world.ey(s.B)], s.K, s.span > 1 ? s.K2 : null, s.wrap) : world.stringPath(s, 16);
       if (s.hT != null && !s.cable) { strokeHardening(pts, world.grey(s), 1.2, 1.2, 0); continue; }
       if (s.elastic) { strokeRubber(pts, world.stretch(s), s.len, 1.2); continue; }
@@ -4800,6 +5234,9 @@
     ctx.globalAlpha = 0.45 * fade + (1 - fade);
     drawSparks(t);
     ctx.globalAlpha = 1;
+    // a lit plate shines in the dark
+    if (world.hasPlates) for (const pl of world.platforms) if (pl.plate && plateOn(pl, world.t) > 0) drawPane(pl, world.t, 1);
+    if (world.hoops.some((h) => h.done)) { drawHoops(world.t, false, null, true); drawHoops(world.t, true, null, true); }
     // where light is the rule the puppets carry no light of their own (it would wake every hook they pass), so they
     // show in the dark as faintly as the threads do
     if (world.lightRule) for (const p of world.puppets) if (p.mode !== 'gone' && p.alpha > 0) drawBody(p.x, p.y, p.s, 0.42 * fade * clamp(p.alpha, 0, 1), false, p.fragile, pupMotion(p, p.x, p.y, t));
@@ -5003,6 +5440,38 @@
       c.dot(16.3, 20.3, 3.6, COL.void); c.ring(16.3, 20.3, 3.6, COL.ink, 1.4);
       c.line(19, 34, 19, 75, COL.thing, 4); c.line(81, 34, 81, 75, COL.thing, 4); c.line(19, 75, 81, 75, COL.thing, 4);
     }],
+    ['Hoop', 'fly through it', (c) => {
+      c.use(() => hoopRing(48, 42, 24, 0, 1, false, 0, 0, 0));
+      c.line(8, 47, 74, 38, 'rgba(242,238,236,0.45)', 1.1); c.line(74, 38, 67.6, 35.6, 'rgba(242,238,236,0.45)', 1.1); c.line(74, 38, 68.6, 42.2, 'rgba(242,238,236,0.45)', 1.1);
+      c.use(() => hoopRing(48, 42, 24, 0, 1, true, 0, 0, 0));
+    }],
+    ['Wings', 'off one side, on the other', (c) => {
+      c.use(() => { wingCloth(16, -1, 2, 82, -2, (y) => 16 + 0.8 * Math.sin(y * 0.1)); wingCloth(68, 1, 2, 82, 86, (y) => 68 - 0.8 * Math.sin(y * 0.1 + 1)); });
+      c.line(42, 32, 6, 32, 'rgba(242,238,236,0.45)', 1.1); c.line(6, 32, 11.5, 28.5, 'rgba(242,238,236,0.45)', 1.1); c.line(6, 32, 11.5, 35.5, 'rgba(242,238,236,0.45)', 1.1);
+      c.line(80, 52, 44, 52, 'rgba(242,238,236,0.45)', 1.1); c.line(44, 52, 49.5, 48.5, 'rgba(242,238,236,0.45)', 1.1); c.line(44, 52, 49.5, 55.5, 'rgba(242,238,236,0.45)', 1.1);
+    }],
+    ['Open hand', 'catches her', (c) => {
+      c.line(30, 0, 30, 34, COL.thread, 1.4);
+      c.use(() => palmMark(30, 40, 30, 32, 1.2));
+      c.dot(30, 40, 3, COL.ink);
+      c.dash(72, 70, 38, 44, 'rgba(242,238,236,0.45)', 1.1); c.dot(74, 72, 3, COL.ink);
+    }],
+    ['Sandbag', 'gets lighter', (c) => {
+      c.line(34, 0, 34, 22, COL.cable, 2);
+      c.use(() => { sandbag(34, 34, 12, 0); sandInside(34, 34, 12, 0, 0.45, true, 0); });
+      for (let y = 48; y < 69; y += 4) c.dot(34, y, 0.7, COL.light);
+      c.line(10, 72, 74, 72, COL.thing, 6);
+    }],
+    ['Curtain', 'a ring draws it', (c) => {
+      c.use(() => travellerCloth([24, 33, 41, 47, 52, 56], [0, 0, 0, 0, 0, 0], 14, 70, 6, 56, 0));
+      c.line(72, 0, 72, 14, COL.bar, 3); c.line(60, 14, 72, 14, COL.cable, 2); c.dot(72, 14, 4.5, COL.light); c.dot(72, 14, 1.5, COL.faint);
+      c.line(72, 19, 72, 38, COL.cable, 2); c.dot(72, 45, 6.5, COL.void); c.ring(72, 45, 6.5, COL.ink, 1.8);
+      c.line(18, 40, 8, 40, 'rgba(242,238,236,0.45)', 1.1); c.line(18, 40, 13, 36.5, 'rgba(242,238,236,0.45)', 1.1); c.line(18, 40, 13, 43.5, 'rgba(242,238,236,0.45)', 1.1);
+    }],
+    ['Skittle', 'knock it over', (c) => {
+      c.line(8, 72, 76, 72, COL.thing, 7);
+      c.use(() => { pinShape(26, 63.5, 26, 37.5, 5, 0); pinShape(52, 63.5, 73, 51.5, 5, 0); });
+    }],
     ['Door', 'the way out', (c) => { c.door(42, 66, 1); c.line(16, 68, 68, 68, COL.thing, 7); }],
   ];
   // the legend's puppet hangs by both hands from one point, at four tenths of her size
@@ -5026,6 +5495,12 @@
       poly(pts, col) { g.fillStyle = col; g.beginPath(); pts.forEach((q, k) => (k ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.closePath(); g.fill(); },
       ring(x, y, r, col, w) { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.arc(x, y, r, 0, PI2); g.stroke(); },
       fan(x, y, ux, uy) { fanShape(g, x, y, ux, uy, true, 0.5); },
+      // draw with the stage's own painters on this tile (in plain light: the spots of the stage do not fall on it)
+      use(fn) {
+        const keep = ctx, sp = spots.splice(0);
+        ctx = g;
+        try { fn(); } finally { ctx = keep; spots.push(...sp); }
+      },
       // a small puppet hanging by both hands from (x, y)
       pup(x, y) {
         LEG_POSE.forEach((q, i) => { LX[i] = x + q[0]; LY[i] = y + q[1]; });
@@ -5454,6 +5929,12 @@
     updateFx(dtReal);
     stepWater(dtReal);
     Sound.pour(state === 'play' && world.handles.some((h) => h.kind === 'valve' && h.moving), world.handles.some((h) => h.kind === 'valve' && h.moving && h.target < h.pull));
+    Sound.trickle(state === 'play' && world.weights.some((w) => w.leak && !w.gone && w.m > w.empty));
+    for (const c of world.curtains) {
+      const mv = c.uiG != null && Math.abs(c.g - c.uiG) > 1e-4;
+      if (mv && !c.uiMv && state === 'play') Sound.swish((c.x1 + c.x2) / 2);
+      c.uiMv = mv; c.uiG = c.g;
+    }
     stepCam(dtReal);
     if (lift !== liftTo) { lift = reduced ? liftTo : lift + (liftTo - lift) * (1 - Math.exp(-dtReal * 4.2)); if (Math.abs(liftTo - lift) < 0.25) lift = liftTo; }
     // the programme is opaque and covers the whole stage: while it is open the stage is not drawn (the rewind still is,

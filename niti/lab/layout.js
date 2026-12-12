@@ -40,6 +40,8 @@ function primDist(p, q) {
 }
 const cap = (ax, ay, bx, by, r) => ({ k: 'cap', ax, ay, bx, by, r });
 const circ = (x, y, r) => cap(x, y, x, y, r);
+// a stalk up to the bar (a hoop's cable, a curtain rail's hangers): it may reach the bar
+const stalk = (x, y0, y1) => Object.assign(cap(x, y0, x, y1, 1), { stalk: true });
 
 // ---- the things on a level ----
 function things(lv) {
@@ -47,7 +49,7 @@ function things(lv) {
   const out = [];
   const add = (kind, i, prims, extra) => out.push(Object.assign({ kind, i, prims }, extra || {}));
   w.platforms.forEach((pl, i) => {
-    if (pl.harp != null) return;
+    if (pl.harp != null || pl.rim != null || pl.fold != null) return;
     if (pl.pad) {
       const prims = [cap(pl.x1, pl.y1, pl.x2, pl.y2, 1.5), cap(pl.x1, pl.y1, pl.x1 - pl.nx * 12, pl.y1 - pl.ny * 12, 2.5), cap(pl.x2, pl.y2, pl.x2 - pl.nx * 12, pl.y2 - pl.ny * 12, 2.5)];
       add('pad', i, prims, { pl });
@@ -116,8 +118,30 @@ function things(lv) {
       add('stream', i, [cap(sx, sy + 9, sx, q.y - Math.min(...h.notches) - 2, 1)]);
       return;
     }
-    add('rig', 100 + i, h.kind === 'winch' ? [circ(h.x, h.y, 33), cap(h.x, C.BAR_Y + 2, h.x, h.y - 12, 1)] : [cap(h.x, h.y, h.x, h.y + (h.max || 110), 7.5), cap(h.x, C.BAR_Y + 2, h.x, h.y, 1)]);
+    const cu = h.curtain != null ? w.curtains[h.curtain] : null;
+    const extra = cu ? [cap(cu.side > 0 ? cu.x2 + 4 : cu.x1 - 4, cu.y1, h.x, cu.y1, 1), circ(h.x, cu.y1, 5)] : [];
+    add('rig', 100 + i, h.kind === 'winch' ? [circ(h.x, h.y, 33), cap(h.x, C.BAR_Y + 2, h.x, h.y - 12, 1)] : [cap(h.x, h.y, h.x, h.y + (h.max || 110), 7.5), cap(h.x, C.BAR_Y + 2, h.x, h.y, 1)].concat(extra), cu ? { cur: h.curtain } : null);
   });
+  // a hoop: its ring as the game draws it (flattened across its axis) and the cable it hangs on
+  w.hoops.forEach((h, i) => {
+    const prims = [], rx = h.r + 1, ry = h.r * 0.3, N = 20, px = -h.uy, py = h.ux;
+    const at = (k) => { const a = (k / N) * 2 * Math.PI; return [h.x + h.ux * Math.cos(a) * rx + px * Math.sin(a) * ry, h.y + h.uy * Math.cos(a) * rx + py * Math.sin(a) * ry]; };
+    for (let k = 0; k < N; k++) { const a = at(k), b = at(k + 1); prims.push(cap(a[0], a[1], b[0], b[1], 2)); }
+    const top = h.ay < h.by ? [h.ax, h.ay] : [h.bx, h.by];
+    prims.push(stalk(top[0], C.BAR_Y + 2, top[1] - 3));
+    if (Math.abs(h.ay - h.by) < 6) prims.push(stalk(h.ax === top[0] ? h.bx : h.ax, C.BAR_Y + 2, top[1] - 3));
+    add('hoop', i, prims);
+  });
+  // a skittle standing on its ledge
+  w.pins.forEach((q, i) => add('pin', i, [cap(q.ax, q.ay, q.bx, q.by, q.r)], { foot: [q.ax, q.ay + q.r] }));
+  // a little curtain spread out on its rail, with the rail's stalks to the bar
+  w.curtains.forEach((c, i) => add('curtain', i, [{ k: 'rect', x0: c.x1, y0: c.y1, x1: c.x2, y1: c.y2 }, stalk(c.x1, C.BAR_Y + 2, c.y1), stalk(c.x2, C.BAR_Y + 2, c.y1)], { cur: i }));
+  // the wings: cloth along both sides of the stage
+  if (w.wings) {
+    const RW = lv.size ? lv.size.w : 400, y0 = w.wings.y1, y1 = w.wings.y2;
+    add('wing', 0, [{ k: 'rect', x0: -60, y0, x1: 23, y1 }]);
+    add('wing', 1, [{ k: 'rect', x0: RW - 23, y0, x1: RW + 60, y1 }]);
+  }
   (lv.rigs || []).forEach((rig, i) => {
     if (rig.t === 'wheel') {
       const prims = [];
@@ -186,8 +210,13 @@ Object.assign(NEED, {
   'car|ledge': 6, 'car|wall': 6, 'car|door': 10, 'car|spark': 6, 'car|string': 2, 'car|hook': 6, 'car|puppet': 4, 'car|harp': 8, 'car|weight': 4, 'car|balloon': 4,
   'harp|pad': 10, 'harp|harp': 10, 'harp|weight': 4, 'harp|balloon': 4, 'harp|blade': 8, 'harp|plank': 8, 'harp|rig': 8, 'harp|peg': 6,
 });
+// the new things: a hoop, a skittle, a little curtain, the wings
+for (const [k, v] of Object.entries({ puppet: 6, string: 3, ledge: 8, wall: 8, slide: 8, door: 10, spark: 6, hook: 10, weight: 6, balloon: 6, plank: 8, blade: 8, pad: 8, rig: 8, car: 6, gate: 6, plate: 6, peg: 6, pin: 6, hoop: 10, harp: 8, handle: 6 })) NEED['hoop|' + k] = v;
+for (const [k, v] of Object.entries({ puppet: 4, string: 3, ledge: 4, wall: 4, slide: 4, door: 10, spark: 6, hook: 8, weight: 2, balloon: 4, plank: 4, blade: 6, pad: 6, rig: 6, car: 6, gate: 4, plate: 2, peg: 6, pin: 6, harp: 6, handle: 6 })) NEED['pin|' + k] = v;
+for (const [k, v] of Object.entries({ puppet: 6, string: 3, ledge: 6, wall: 6, slide: 6, door: 10, spark: 6, hook: 8, weight: 6, balloon: 6, plank: 6, blade: 6, pad: 8, rig: 6, car: 6, gate: 6, plate: 6, peg: 6, pin: 6, hoop: 8, harp: 8, handle: 6, curtain: 10 })) NEED['curtain|' + k] = v;
+for (const [k, v] of Object.entries({ puppet: 4, string: 2, ledge: 4, wall: 4, slide: 4, door: 8, spark: 6, hook: 6, weight: 4, balloon: 4, plank: 4, blade: 4, pad: 6, rig: 4, car: 4, gate: 4, plate: 4, peg: 4, pin: 4, hoop: 6, harp: 6, handle: 4, curtain: 4 })) NEED['wing|' + k] = v;
 // water: a valve and its pipe keep clear of everything; its stream falls clear into the pool
-for (const [k, v] of Object.entries({ string: 4, ledge: 6, wall: 6, slide: 6, door: 10, spark: 8, puppet: 6, hook: 8, weight: 6, balloon: 6, plank: 6, blade: 8, harp: 8, pad: 8, rig: 8, car: 6, gate: 6, plate: 6, peg: 6, valve: 8 })) {
+for (const [k, v] of Object.entries({ string: 4, ledge: 6, wall: 6, slide: 6, door: 10, spark: 8, puppet: 6, hook: 8, weight: 6, balloon: 6, plank: 6, blade: 8, harp: 8, pad: 8, rig: 8, car: 6, gate: 6, plate: 6, peg: 6, valve: 8, hoop: 8, pin: 6, curtain: 6, wing: 6 })) {
   NEED['valve|' + k] = v + 2;
   NEED['pipe|' + k] = v;
   NEED['stream|' + k] = Math.max(3, v - 3);
@@ -236,6 +265,10 @@ function check(lv) {
     const ownKnife = (Bl, Wt) => Bl.kind === 'blade' && Bl.b && Bl.b.w != null && (Wt.kind === 'weight' || Wt.kind === 'balloon') && Wt.i === Bl.b.w;
     if (ownKnife(A, B) || ownKnife(B, A)) continue;
     if (A.kind === 'string' && B.kind === 'string') continue;
+    // a skittle stands on its ledge by design; a little curtain and its own ring are one thing
+    const standsOn = (Pn, P) => Pn.kind === 'pin' && P.pl && segSeg(Pn.foot[0], Pn.foot[1], Pn.foot[0], Pn.foot[1], P.pl.x1, P.pl.y1, P.pl.x2, P.pl.y2) < P.pl.r + 2;
+    if (standsOn(A, B) || standsOn(B, A)) continue;
+    if (A.cur != null && B.cur != null && A.cur === B.cur) continue;
     // a pair of shears: its rod, its handles and its blades are one thing
     const ownSnip = (P, Q) => P.snip != null && ((Q.snip === P.snip) || (Q.kind === 'blade' && Q.b && Q.b.rig === P.snip));
     if (ownSnip(A, B) || ownSnip(B, A)) continue;
@@ -263,8 +296,9 @@ function check(lv) {
     if (!floor) bad.push({ a: 'pool' + k, b: 'floor', gap: 0, need: 1 });
   });
   for (const A of out) {
-    if (A.kind === 'string' || A.kind === 'wall' || A.kind === 'gate' || A.kind === 'rig' || A.kind === 'car' || A.kind === 'pipe' || A.kind === 'handle') continue;
+    if (A.kind === 'string' || A.kind === 'wall' || A.kind === 'gate' || A.kind === 'rig' || A.kind === 'car' || A.kind === 'pipe' || A.kind === 'handle' || A.kind === 'wing') continue;
     for (const p of A.prims) {
+      if (p.stalk) continue;
       const xs = p.k === 'rect' ? [p.x0, p.x1] : [p.ax - p.r, p.bx - p.r, p.ax + p.r, p.bx + p.r];
       const ys = p.k === 'rect' ? [p.y0] : [p.ay - p.r, p.by - p.r];
       const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys);
