@@ -362,9 +362,6 @@ body.act-on .hud * { pointer-events: none !important; }
   ];
   const HANDS = [LH, RH];
   const SNAP_AFTER = 0.32; // a heavy puppet left on a single taut string tears it after this long
-  // a porcelain puppet breaks when she hits anything hard faster than this (px/s): a free fall of about her height and a
-  // half. A trampoline, a gold string and water give way under her
-  const BREAK_V = 560;
   // water: how strongly each joint floats (1: as heavy as the water it pushes aside), and how much a step in water slows
   // what is in it. A puppet floats upright, head and shoulders out: her chest floats, her legs sink a little
   const BUOY = [1, 3.4, 3.4, 0.95, 0.95, 0.9, 0.9, 0.9, 0.9, 0.5, 0.5, 0.5, 0.5];
@@ -419,7 +416,7 @@ body.act-on .hud * { pointer-events: none !important; }
   function makePuppet(d, id) {
     const s = d.scale || (d.heavy ? 1.22 : d.small ? 0.74 : 1);
     const p = {
-      id, s, heavy: !!d.heavy, small: !!d.small || s < 0.9, fragile: !!d.fragile, broken: false,
+      id, s, heavy: !!d.heavy, small: !!d.small || s < 0.9, 
       x: new Float64Array(NP), y: new Float64Array(NP), px: new Float64Array(NP), py: new Float64Array(NP),
       im: new Float64Array(NP), r: new Float64Array(NP),
       cn: new Uint8Array(NP), cnx: new Float64Array(NP), cny: new Float64Array(NP), cd: new Float64Array(NP),
@@ -663,19 +660,15 @@ body.act-on .hud * { pointer-events: none !important; }
       this.placeHarp(h);
       for (const k of h.segs) this.platforms[k].hv = [0, 0, 0, 0];
     }
-    // a circus hoop: { x, y, r, ang, to }: a ring standing across the stage, seen edge on (ang: the line between the two
-    // places its rim crosses the stage, 90 = upright). The rim is hard: two knobs that throw off whatever touches them. A
-    // puppet that flies through between them lights it, and it does what a plate does: to [gate, 's' latch, 'r' rig, 'f' fan]
+    // a circus hoop: { x, y, r, ang }: a ring standing across the stage, seen edge on (ang: the line between the two
+    // places its rim crosses the stage, 90 = upright). The rim is hard: two knobs that throw off whatever touches them. It
+    // moves nothing: it shows the way, and a puppet that flies through between its knobs lights it
     this.hoops = (level.hoops || []).map((d, i) => {
       const a = ((d.ang != null ? d.ang : 90) * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a), r = d.r || 30;
-      const h = { id: i, x: d.x, y: d.y, r, ux, uy, ax: d.x - ux * r, ay: d.y - uy * r, bx: d.x + ux * r, by: d.y + uy * r, done: false, doneT: -9, hitT: -9, rims: [], gates: [], rel: [], runs: [], fans: [], bags: [] };
+      const h = { id: i, x: d.x, y: d.y, r, ux, uy, ax: d.x - ux * r, ay: d.y - uy * r, bx: d.x + ux * r, by: d.y + uy * r, done: false, doneT: -9, hitT: -9, rims: [] };
       for (const e of [[h.ax, h.ay], [h.bx, h.by]]) {
         const pl = makePlatform([e[0] + uy * 0.8, e[1] - ux * 0.8, e[0] - uy * 0.8, e[1] + ux * 0.8], this.platforms.length);
         pl.rim = i; pl.r = 3.5; pl.mu = 0.35; this.platforms.push(pl); h.rims.push(pl.idx);
-      }
-      for (const tg of [].concat(d.to != null ? d.to : [])) {
-        if (typeof tg === 'number') { const g = this.platforms[tg]; if (g) { h.gates.push(g.idx); (g.hoops = g.hoops || []).push(i); } }
-        else if (tg[0] === 's') h.rel.push(+tg.slice(1)); else if (tg[0] === 'r') h.runs.push(+tg.slice(1)); else if (tg[0] === 'f') h.fans.push(+tg.slice(1)); else if (tg[0] === 'b') h.bags.push(+tg.slice(1));
       }
       return h;
     });
@@ -688,18 +681,15 @@ body.act-on .hud * { pointer-events: none !important; }
     // a rig wired to a plate waits; its clock starts when the plate goes down
     this.rigT0 = this.rigs.map(() => 0);
     for (const pl of this.platforms) for (const k of pl.runs) if (k < this.rigT0.length) this.rigT0[k] = Infinity;
-    for (const h of this.hoops) for (const k of h.runs) if (k < this.rigT0.length) this.rigT0[k] = Infinity;
     // ledges carried by rigs: a lift, a shuttle, a seat on a wheel
     this.movers = (level.movers || []).map((m) => {
       const pl = this.platforms[m.pl], r = this.rigs[m.rig];
       pl.mover = true; r.plat = true;
       return { pl: m.pl, rig: m.rig, ang: m.ang || 0, x1: pl.x1, y1: pl.y1, x2: pl.x2, y2: pl.y2, a0: rigAnchor(r, m, 0) };
     });
-    // blades cut any string that runs into them; on a rig they travel (a carriage) or turn (a wheel)
-    // on a weight: a knife sticking out of a swinging sandbag, pointing away from the string it hangs on
-    this.blades = (level.blades || []).map((b, i) => (Array.isArray(b) ? { id: i, x1: b[0], y1: b[1], x2: b[2], y2: b[3] }
-      : { id: i, rig: b.rig, w: b.w, side: b.side || 1, dx: b.dx || 0, dy: b.dy || 0, len: b.len || 26, ang: b.ang != null ? b.ang : 90, at: b.at || 0, r0: b.r0 || 0, ux: 0, uy: 1, x1: 0, y1: 0, x2: 0, y2: 0 }));
-    this.wBlades = this.blades.some((b) => b.w != null);
+    // blades: the two halves of a pair of shears (a 'snip' rig); shut, they cut any string that runs into them
+    this.blades = (level.blades || []).filter((b) => !Array.isArray(b) && b.rig != null && b.w == null)
+      .map((b, i) => ({ id: i, rig: b.rig, side: b.side || 1, len: b.len || 26, x1: 0, y1: 0, x2: 0, y2: 0, off: true }));
     // the puppeteer's own thread: it holds the hand (a rig); cut it and every string on that hand lets go at once
     this.master = level.master ? { rig: level.master.rig, alive: true, t: -9 } : null;
     this.hooks = (level.hooks || []).map((h, i) => {
@@ -720,7 +710,6 @@ body.act-on .hud * { pointer-events: none !important; }
     this.strings = [];
     for (const sd of level.strings) this.addStringDef(sd);
     for (const pl of this.platforms) for (const k of pl.rel) if (this.strings[k]) this.strings[k].latch = pl.idx;
-    for (const h of this.hoops) for (const k of h.rel) if (this.strings[k]) this.strings[k].latchHoop = h.id;
     // an open palm (puppet 'palm': 'lh' or 'rh'): a small white ring on her hand; a free puppet who flies past takes it,
     // and from then on the two hold hands
     this.palms = [];
@@ -742,7 +731,6 @@ body.act-on .hud * { pointer-events: none !important; }
       return { id: i, x: f.x, y: f.y, ux: Math.cos(a), uy: Math.sin(a), len: f.len || 240, w: f.w || 90, f: f.f || 900, on: true, onT: 0 };
     });
     for (const pl of this.platforms) for (const k of pl.fans || []) if (this.fans[k]) this.fans[k].on = false;
-    for (const h of this.hoops) for (const k of h.fans) if (this.fans[k]) this.fans[k].on = false;
     // a circus cannon: { x, y, ang, len, power, delay, aim: [from, to] }: a free puppet that drops into its muzzle is
     // loaded, and a moment later fired along the barrel; a white ring on the breech turns it (between from and to)
     this.cannons = (level.cannons || []).map((c, i) => ({ id: i, x: c.x, y: c.y, ang: c.ang, target: c.ang, len: c.len || 52, power: c.power || 720,
@@ -1176,7 +1164,7 @@ body.act-on .hud * { pointer-events: none !important; }
     // friction, impacts, trampolines
     for (const p of pups) {
       if (p.mode !== 'phys') continue;
-      let pad = null, padVin = 0, padX = 0, padY = 0, breakAt = -1;
+      let pad = null, padVin = 0, padX = 0, padY = 0;
       for (i = 0; i < NP; i++) {
         if (!p.cn[i]) continue;
         const nx = p.cnx[i], ny = p.cny[i];
@@ -1212,11 +1200,9 @@ body.act-on .hud * { pointer-events: none !important; }
             this.events.push({ type: 'impact', x: p.x[i], y: p.y[i], v: -vin / DT, id: p.id, pl: p.cpl[i] });
             if (pl && pl.harp != null) this.harps[pl.harp].hitT = this.t;
           }
-          if (p.fragile && -vin / DT > BREAK_V && this.n > 0 && !(pl && pl.harp != null) && breakAt < 0) breakAt = i;
         }
         p.px[i] = p.x[i] - vx; p.py[i] = p.y[i] - vy;
       }
-      if (breakAt >= 0) { this.shatter(p, breakAt); continue; }
       // a trampoline throws the whole body, not just the limb that touched it
       if (pad && this.t - (p.padT || -9) > 0.15) {
         const vn0 = p.vcx * pad.nx + p.vcy * pad.ny;
@@ -1666,15 +1652,6 @@ body.act-on .hud * { pointer-events: none !important; }
     this.chains = this.chains.filter((c) => c.alpha > 0 && c.y[0] < this.H + 400);
   };
 
-  // a porcelain puppet hit too hard: she breaks; whatever held her lets go, and the scene is lost
-  World.prototype.shatter = function (p, i) {
-    let vx = 0, vy = 0;
-    for (let k = 0; k < NP; k++) { vx += p.x[k] - p.px[k]; vy += p.y[k] - p.py[k]; }
-    for (const s of this.strings) if (s.alive && this.touches(s, p.id)) this.cutString(s.id, 0.5, 'release');
-    p.mode = 'lost'; p.broken = true;
-    this.events.push({ type: 'shatter', id: p.id, x: p.x[i], y: p.y[i], vx: vx / NP / DT, vy: vy / NP / DT });
-    if (this.status === 'play') { this.status = 'lost'; this.events.push({ type: 'lost', id: p.id, broken: true }); }
-  };
   World.prototype.taut = function (s) {
     if (s.kind === 'pulley') {
       return Math.hypot(this.ex(s.A) - s.K.x, this.ey(s.A) - s.K.y) + s.span + Math.hypot(this.ex(s.B) - s.K2.x, this.ey(s.B) - s.K2.y) >= s.len - 0.8;
@@ -1693,9 +1670,8 @@ body.act-on .hud * { pointer-events: none !important; }
     for (const g of this.platforms) {
       if (!g.gate) continue;
       let on = false;
-      const hs = g.hoops || [];
-      if (g.and) { on = g.plates.length + hs.length > 0; for (const k of g.plates) if (!this.platforms[k].pressed) on = false; for (const k of hs) if (!this.hoops[k].done) on = false; }
-      else { for (const k of g.plates) if (this.platforms[k].pressed) on = true; for (const k of hs) if (this.hoops[k].done) on = true; }
+      if (g.and) { on = g.plates.length > 0; for (const k of g.plates) if (!this.platforms[k].pressed) on = false; }
+      else for (const k of g.plates) if (this.platforms[k].pressed) on = true;
       const off = g.inv ? !on : on;
       if (off !== g.off) {
         g.off = off; g.openT = this.t;
@@ -1913,13 +1889,6 @@ body.act-on .hud * { pointer-events: none !important; }
       }
       let entered = null;
       for (const d of this.doors) if (!this.platforms[d.plat].off && Math.abs(cx - d.x) < d.w / 2 + 4 && cy > d.y - d.h - 6 && cy < d.y + 6 && !(this.pools.length && this.flooded(d))) { entered = d; break; }
-      // porcelain dropping too fast does not get through the door: she meets its threshold (sliding in along the
-      // ledge is fine: only a blow across a surface breaks her)
-      if (entered && p.fragile) {
-        let vy = 0;
-        for (const k of [LS, RS, LP, RP]) vy += p.y[k] - p.py[k];
-        if (vy / 4 / DT > BREAK_V) entered = null;
-      }
       if (entered) { this.beginSave(p, entered.x, entered); continue; }
       let vs = 0;
       for (let i = 0; i < NP; i++) vs += Math.abs(p.x[i] - p.px[i]) + Math.abs(p.y[i] - p.py[i]);
@@ -2175,38 +2144,12 @@ body.act-on .hud * { pointer-events: none !important; }
   };
   World.prototype.placeBlades = function (t) {
     for (const b of this.blades) {
-      if (b.w != null) {
-        const wt = this.weights[b.w];
-        if (!wt || wt.gone) { b.x1 = b.x2 = -9999; b.y1 = b.y2 = -9999; continue; }
-        // along the string it hangs on (kept when the string is gone)
-        for (const s of this.strings) {
-          if (!s.alive || s.kind !== 'fix' || s.B.t !== 'w' || s.B.id !== b.w) continue;
-          const dx = wt.x - s.A.x, dy = wt.y - s.A.y, d = Math.hypot(dx, dy);
-          if (d > 1) { b.ux = dx / d; b.uy = dy / d; }
-          break;
-        }
-        const c = Math.cos((b.ang || 0) * Math.PI / 180), sn = Math.sin((b.ang || 0) * Math.PI / 180);
-        const ux = b.ux * c - b.uy * sn, uy = b.ux * sn + b.uy * c;
-        b.x1 = wt.x + ux * (wt.r + 1); b.y1 = wt.y + uy * (wt.r + 1); b.x2 = b.x1 + ux * b.len; b.y2 = b.y1 + uy * b.len;
-        continue;
-      }
-      if (b.rig == null) continue;
-      const rig = this.rigs[b.rig], p = rigPos(rig, this.rigT(b.rig, t));
-      if (rig.t === 'snip') {
-        // open scissors only show where the cut will be; they bite when they shut
-        const a = ((rig.ang || 0) * Math.PI) / 180 + b.side * p[2];
-        b.x1 = rig.cx; b.y1 = rig.cy; b.x2 = rig.cx + Math.cos(a) * b.len; b.y2 = rig.cy + Math.sin(a) * b.len;
-        b.off = p[2] > 0.02;
-        continue;
-      }
-      if (rig.t === 'wheel') {
-        const a = p[2] + (b.at * Math.PI) / 180;
-        b.x1 = rig.cx + Math.cos(a) * b.r0; b.y1 = rig.cy + Math.sin(a) * b.r0;
-        b.x2 = rig.cx + Math.cos(a) * (b.r0 + b.len); b.y2 = rig.cy + Math.sin(a) * (b.r0 + b.len);
-      } else {
-        const a = (b.ang * Math.PI) / 180;
-        b.x1 = p[0] + b.dx; b.y1 = p[1] + b.dy; b.x2 = b.x1 + Math.cos(a) * b.len; b.y2 = b.y1 + Math.sin(a) * b.len;
-      }
+      const rig = this.rigs[b.rig];
+      if (!rig || rig.t !== 'snip') { b.off = true; continue; }
+      // open scissors only show where the cut will be; they bite when they shut
+      const p = rigPos(rig, this.rigT(b.rig, t)), a = ((rig.ang || 0) * Math.PI) / 180 + b.side * p[2];
+      b.x1 = rig.cx; b.y1 = rig.cy; b.x2 = rig.cx + Math.cos(a) * b.len; b.y2 = rig.cy + Math.sin(a) * b.len;
+      b.off = p[2] > 0.02;
     }
   };
   World.prototype.moveRigs = function (t) {
@@ -2497,15 +2440,10 @@ body.act-on .hud * { pointer-events: none !important; }
     }
   };
 
-  // a hoop flown through: it lights, and opens or starts what it is wired to
+  // a hoop flown through: it lights up and stays lit
   World.prototype.hoopDone = function (h, p) {
     h.done = true; h.doneT = this.t;
     this.events.push({ type: 'hoop', id: h.id, x: h.x, y: h.y, pid: p ? p.id : -1 });
-    for (const k of h.runs) if (this.rigT0[k] === Infinity) { this.rigT0[k] = this.t; this.events.push({ type: 'start', rig: k }); }
-    for (const k of h.fans) { const fn = this.fans[k]; if (fn && !fn.on) { fn.on = true; fn.onT = this.t; this.events.push({ type: 'fan', id: k, x: fn.x, y: fn.y }); } }
-    for (const k of h.rel) this.cutString(k, 0.02, 'release');
-    for (const k of h.bags) this.openBag(k);
-    if (h.gates.length) this.updateGates();
   };
   // a sandbag's hole opens: the sand starts to run
   World.prototype.openBag = function (k) {
@@ -2567,7 +2505,6 @@ body.act-on .hud * { pointer-events: none !important; }
     this.physics(0.9993);
     if (this.beamHooks) this.moveBeamHooks();
     if (this.cannons.length) this.moveCannons();
-    if (this.wBlades) this.placeBlades(this.t + DT);
     this.t += DT; this.n++;
     if (this.pools.length) this.splashes();
     if (this.status !== 'lost') this.checks();
@@ -2603,7 +2540,7 @@ body.act-on .hud * { pointer-events: none !important; }
   }
 
   return {
-    W, H, BAR_Y, DT, PLAT_R, LIP, BREAK_V, World, simulate, PART, sagPath, rigPos, rigAnchor, yankCable, yankSleeve, aimHandle, aimFromPointer, harpPts, plateSink,
+    W, H, BAR_Y, DT, PLAT_R, LIP, World, simulate, PART, sagPath, rigPos, rigAnchor, yankCable, yankSleeve, aimHandle, aimFromPointer, harpPts, plateSink,
     poses: { REST, STAND, JOY }, mixPose, walkPose,
     idx: { HEAD, LS, RS, LP, RP, LE, LH, RE, RH, LK, LF, RK, RF, NP },
   };
@@ -2631,7 +2568,7 @@ body.act-on .hud * { pointer-events: none !important; }
     {"id":"l08","ch":1,"name":"Three","hint":"","note":"The chapter finale: a straight drop, a slide and a pendulum in one level. Free the middle puppet first — she is in the others’ way.","win":"0.38 s","puppets":[{"x":50,"y":200},{"x":200,"y":260},{"x":345,"y":250}],"strings":[{"p":0,"at":"rh","x":92},{"p":1,"at":"lh","x":110},{"p":1,"at":"rh","x":290},{"p":2,"at":"rh","x":392},{"p":2,"at":"lh","x":262}],"platforms":[[16,330,110,440,"slide"],[120,610,280,610,"door"]],"door":{"x":200},"sparks":[[94,362],[200,367],[260,330]],"solution":[[0.4,[1,2]],[1.6,[0]],[3.4,[3]],[3.9,[4]]],"notes":{"0":"B4","1":"G4","2":"D5","3":"A4","4":"G4"}},
     {"id":"l09","ch":2,"name":"Hook","hint":"The red hook catches a free puppet","note":"New: the puppeteer’s hook. It catches a free puppet by the hand and hangs her up again — you will have to cut once more.","win":"0.78 s","puppets":[{"x":50,"y":200}],"strings":[{"p":0,"at":"rh","x":92}],"platforms":[[16,300,170,433,"slide"],[318,500,392,500,"door"],[394,380,394,500]],"door":{"x":356},"sparks":[[95,327],[178,390],[274,494]],"hooks":[[216,452,216]],"solution":[[0.33,[0]],[1.79,["h0"]]],"notes":{"0":"B4","h0":"E5"}},
     {"id":"big1","ch":2,"name":"Crossing","hint":"Hook to hook to the door","note":"The stage is wider than the screen: at the start the camera shows the whole way and comes back to the puppet. Fly from hook to hook; a trampoline helps at the end.","size":{"w":918,"h":760},"puppets":[{"x":29,"y":232}],"strings":[{"p":0,"at":"lh","x":0},{"p":0,"at":"rh","x":135}],"platforms":[[307,564,412,592,"pad"],[581,534,673,534,"door"]],"door":{"x":627},"hooks":[[227,287,227],[310,304,310]],"sparks":[[199,279],[319,347],[376,542]],"solution":[[0.38,[0]],[1.34,[1]],[2.01,["h0"]],[2.63,["h1"]]],"win":"0.56 s","notes":{"0":"B4","1":"B4","h0":"G#4","h1":"F#4"}},
-    {"id":"pz1","ch":2,"name":"Porcelain","hint":"Porcelain breaks in a long fall","note":"A new puppet, made of porcelain: if she falls from a height onto anything hard, she breaks. The door is right below her, but the drop is too far. Let a hook catch her in flight and lower her — from there the landing is soft.","puppets":[{"x":64,"y":193,"fragile":true}],"strings":[{"p":0,"at":"lh","x":27},{"p":0,"at":"rh","x":175}],"platforms":[[46,456,190,456,"door"]],"sparks":[[219,256],[321,340],[220,350]],"hooks":[[241,297,241]],"door":{"x":160},"solution":[[0.81,[0]],[1.68,[1]],[3.57,["h0"]]],"notes":{"0":"D5","1":"D5","h0":"G4"},"win":"0.74 s"},
+    {"id":"l10","ch":2,"name":"Interception","hint":"Throw her into the hook","note":"A throw into the hook: let her go so that the hook catches her, then cut her free of it on the swing towards the door.","win":"0.30 s","puppets":[{"x":70,"y":250}],"strings":[{"p":0,"at":"lh","x":25},{"p":0,"at":"rh","x":175}],"platforms":[[318,540,392,540,"door"],[394,400,394,540]],"door":{"x":356},"sparks":[[139,296],[219,342],[304,442]],"hooks":[[250,400,250]],"solution":[[0.3,[0]],[1,[1]],[2.2,["h0"]]],"notes":{"0":"G4","1":"A4","h0":"B4"}},
     {"id":"tz1","ch":2,"name":"Trapeze","hint":"The loop under the bar catches her","note":"New: the trapeze — a bar on two threads with a loop underneath. Send the puppet flying: the loop catches her hand and the trapeze carries her on. Cut the loop at the right moment.","puppets":[{"x":363,"y":214}],"strings":[{"p":0,"at":"rh","x":392},{"p":0,"at":"lh","x":254},{"k":0,"u":0,"x":207},{"k":0,"u":1,"x":174}],"planks":[{"beam":1,"x1":207,"y1":225,"x2":174,"y2":225,"m":2,"r":3}],"platforms":[[208,396,123,396,"door"]],"door":{"x":165},"hooks":[{"k":0,"u":0.5,"len":9}],"sparks":[[290,265],[225,267],[160,263]],"solution":[[0.35,[0]],[1.26,[1]],[1.68,["h0"]]],"win":"0.18 s","notes":{"0":"B4","1":"B4","2":"B4","3":"B4","h0":"E5"}},
     {"id":"k06","ch":2,"name":"Coat Hook","hint":"A short hook spins fast","note":"The hook hangs on a short thread under a shelf. Once it catches the puppet it whirls her fast in a small circle — let go sooner than you think.","win":"0.26 s","puppets":[{"x":86,"y":233}],"strings":[{"p":0,"at":"lh","x":27},{"p":0,"at":"rh","x":159}],"platforms":[[164,161,220,161],[239,422,307,422,"door"]],"door":{"x":273},"hooks":[[166,229,166,161]],"sparks":[[138,269],[193,274],[236,281]],"solution":[[0.77,[0]],[1.47,[1]],[1.66,["h0"]]],"notes":{"0":"B4","1":"B4","h0":"E5"}},
     {"id":"k10","ch":2,"name":"Hook to Slide","hint":"Let go onto the slide","note":"From the hook the puppet has to land at the top of the slide — the slide carries her on to the door.","win":"0.44 s","puppets":[{"x":375,"y":209}],"strings":[{"p":0,"at":"rh","x":392},{"p":0,"at":"lh","x":306}],"platforms":[[254,353,100,427,"slide"],[89,551,8,551,"door"],[6,431,6,551]],"door":{"x":49},"hooks":[[270,241,270]],"sparks":[[204,270],[267,265],[225,338]],"solution":[[0.43,[0]],[1.12,[1]],[1.75,["h0"]]],"notes":{"0":"B4","1":"B4","h0":"B4"}},
@@ -2645,12 +2582,12 @@ body.act-on .hud * { pointer-events: none !important; }
     {"id":"hp1","ch":3,"name":"String","hint":"Pull the golden string and let go","note":"New: the golden string. You don’t cut it — you pull it by the middle and let go. The deeper you pull, the harder it throws, and it throws across itself.","lesson":"harp","puppets":[{"x":164,"y":280}],"strings":[{"p":0,"at":"rh","x":184},{"p":0,"at":"lh","x":144}],"platforms":[[367,460,304,460,"door"]],"door":{"x":335},"harps":[{"x1":229,"y1":489,"x2":106,"y2":471,"d":[19,37,60]}],"sparks":[[173,450],[197,266],[246,158]],"solution":[[0.75,[0,1]],[2.03,["g0=60"]],[3.06,["g0!"]]],"win":"wide","notes":{"0":"A4","1":"A4"}},
     {"id":"t05","ch":3,"name":"Crossroads","hint":"One at a time, not together","note":"Two puppets fly crosswise, each to the other’s door. Let them go together and they collide in the middle. Release them one at a time.","win":"one at a time","puppets":[{"x":83,"y":213},{"x":317,"y":213}],"strings":[{"p":0,"at":"lh","x":37},{"p":0,"at":"rh","x":112},{"p":1,"at":"rh","x":363},{"p":1,"at":"lh","x":288}],"platforms":[[265,607,335,607,"door"],[135,607,65,607,"door"],[23,392,100,413,"pad"],[377,392,300,413,"pad"]],"doors":[{"x":300,"pl":0},{"x":100,"pl":1}],"sparks":[[150,291],[275,521],[209,323]],"solution":[[0.57,[0,1]],[1.83,[2,3]]],"notes":{"0":"E5","1":"E5","2":"E5","3":"E5"}},
     {"id":"hp4","ch":3,"name":"String and Trampoline","hint":"The trampoline finishes the throw","note":"The string throws the puppet onto the trampoline, the trampoline throws her to the door. The strength of the throw decides where she meets the trampoline.","puppets":[{"x":81,"y":264}],"strings":[{"p":0,"at":"rh","x":101},{"p":0,"at":"lh","x":61}],"platforms":[[230,657,282,657,"pad",0.65],[306,587,386,587,"door"]],"doors":[{"pl":1,"x":346}],"harps":[{"x1":160,"y1":558,"x2":25,"y2":537,"d":[19,43,58]}],"sparks":[[246,336],[94,396],[164,265]],"solution":[[1.27,[0,1]],[2.15,["g0=58"]],[3.06,["g0!"]]],"win":"wide","notes":{"0":"A4","1":"A4"}},
-    {"id":"pz2","ch":3,"name":"Soft Throw","hint":"Harder isn’t better","note":"A porcelain puppet on a golden string. The deepest mark tosses her high above the door, and from that height she shatters on the threshold. You need a throw that ends right above the door.","puppets":[{"x":106,"y":263,"fragile":true}],"strings":[{"p":0,"at":"lh","x":86},{"p":0,"at":"rh","x":126}],"platforms":[[250,539,363,539,"door"]],"sparks":[[228,432],[113,470],[153,393]],"harps":[{"x1":38,"y1":493,"x2":179,"y2":527,"d":[19,43,54]}],"door":{"x":292},"solution":[[0.44,[0,1]],[1.76,["g0=43"]],[3.4,["g0!"]]],"notes":{"0":"C#5","1":"C#5"},"win":"wide"},
+    {"id":"rv18","ch":3,"name":"Spire","hint":"Bounce up to the top","note":"The door stands at the very top of a narrow pillar. Drop her on the trampoline so that the bounce throws her up there.","puppets":[{"x":336,"y":178}],"strings":[{"p":0,"at":"rh","x":365},{"p":0,"at":"lh","x":270}],"platforms":[[120,372,66,372,"door"],[93,372,93,748],[256,309,166,307,"pad"]],"door":{"x":93},"sparks":[[250,226],[191,236],[133,244]],"solution":[[0.4,[0]],[1.03,[1]]],"win":"0.50 s","notes":{"0":"D5","1":"D5"}},
     {"id":"hc2","ch":3,"name":"Cascade","hint":"String to string, downward","note":"Two strings, one below the other. The upper must throw the puppet onto the lower, the lower to the door. Too strong and she flies over; too weak and she falls short.","puppets":[{"x":329,"y":166}],"strings":[{"p":0,"at":"lh","x":328}],"platforms":[[26,690,92,690,"door"]],"door":{"x":59},"harps":[{"x1":268,"y1":420,"x2":371,"y2":405,"d":[20,38,55]},{"x1":162,"y1":512,"x2":263,"y2":490,"d":[23,40,57]}],"sparks":[[304,391],[203,487],[159,402]],"solution":[[0.43,[0]],[1.96,["g0=38"]],[2.31,["g0!"]],[4.05,["g1=40"]],[5.11,["g1!"]]],"win":"0.62 s","notes":{"0":"D5"}},
     {"id":"hp6","ch":3,"name":"On a Tether","hint":"Throw — the long thread catches her","note":"The puppet lies on the string, but a long thread still holds her. Throw: the thread catches her and swings her along an arc — cut it in flight.","puppets":[{"x":296,"y":281}],"strings":[{"p":0,"at":"rh","x":314},{"p":0,"at":"lh","x":201,"slack":237}],"platforms":[[190,666,111,666,"door"]],"door":{"x":150},"harps":[{"x1":339,"y1":520,"x2":244,"y2":536,"d":[20,40,56]}],"sparks":[[204,360],[310,497],[256,423]],"solution":[[0.36,[0]],[1.37,["g0=40"]],[2.44,["g0!"]],[3.55,[1]]],"win":"0.62 s","notes":{"0":"A4","1":"A3"}},
     {"id":"hp5","ch":3,"name":"String and Hook","hint":"Toss her up to the hook","note":"The string tosses the puppet up to the hook. The hook catches her hand and she swings — let her go on the swing towards the door.","puppets":[{"x":225,"y":288}],"strings":[{"p":0,"at":"rh","x":245},{"p":0,"at":"lh","x":205}],"platforms":[[109,607,40,607,"door"]],"door":{"x":74},"hooks":[[153,456,147,84]],"harps":[{"x1":274,"y1":565,"x2":155,"y2":587,"d":[18,42,56]}],"sparks":[[208,561],[214,471],[127,491]],"solution":[[0.69,[0,1]],[1.68,["g0=42"]],[2.57,["g0!"]],[3.98,["h0"]]],"win":"0.62 s","notes":{"0":"A4","1":"A4","h0":"C4"}},
-    {"id":"ho1","ch":3,"name":"The Hoop","hint":"Let go above the hoop","note":"New: the hoop. Fly through it and it lights up and opens whatever it is linked to — here, the lid over the door. Swing her out and let go while she hangs above the hoop.","puppets":[{"x":60,"y":250}],"strings":[{"p":0,"at":"lh","x":30},{"p":0,"at":"rh","x":210}],"platforms":[[282,620,384,620,"door"],[284,486,382,486,"gate"],[388,486,388,624],[278,486,278,624]],"door":{"x":333},"hoops":[{"x":332,"y":410,"r":40,"ang":0,"to":[1]}],"sparks":[[150,364],[264,372],[330,452]],"solution":[[0.3,[0]],[1.8,[1]]],"notes":{"0":"E5","1":"A4"},"win":"0.48 s"},
-    {"id":"ho2","ch":3,"name":"Hoop and Trampoline","hint":"Drop her on the trampoline from the top of the swing","note":"The wall before the door opens only for a puppet who flies through the hoop. Swing her over the trampoline and let go: the trampoline sends her through. Let go early and she flies high enough for every spark.","puppets":[{"x":185,"y":250}],"strings":[{"p":0,"at":"lh","x":135},{"p":0,"at":"rh","x":275}],"platforms":[[39,566,129,600,"pad"],[340,640,388,640,"door"],[334,372,334,644,"gate"],[394,300,394,644]],"door":{"x":364},"hoops":[{"x":283,"y":432,"r":40,"ang":90,"to":[2]}],"sparks":[[112,262],[170,396],[372,520]],"solution":[[0.3,[1]],[1.28,[0]]],"notes":{"0":"C5","1":"E5"},"win":"0.74 s"},
+    {"id":"ho1","ch":3,"name":"The Hoop","hint":"Let go above the hoop","note":"New: the hoop. It shows the way: fly through it and it lights up. Swing her out and let go while she hangs above the hoop.","puppets":[{"x":60,"y":250}],"strings":[{"p":0,"at":"lh","x":30},{"p":0,"at":"rh","x":210}],"platforms":[[282,620,384,620,"door"],[388,486,388,624],[278,486,278,624]],"door":{"x":333},"hoops":[{"x":332,"y":410,"r":40,"ang":0}],"sparks":[[150,364],[264,372],[330,452]],"solution":[[0.3,[0]],[1.8,[1]]],"notes":{"0":"E5","1":"A4"},"win":"0.48 s"},
+    {"id":"ho2","ch":3,"name":"Hoop and Trampoline","hint":"Drop her on the trampoline from the top of the swing","note":"The hoop shows the way over the wall. Swing her over the trampoline and let go: it sends her through the hoop and over the wall to the door. Let go early and she flies high enough for every spark.","puppets":[{"x":185,"y":250}],"strings":[{"p":0,"at":"lh","x":135},{"p":0,"at":"rh","x":275}],"platforms":[[39,566,129,600,"pad"],[340,640,388,640,"door"],[334,530,334,644],[394,300,394,644]],"door":{"x":364},"hoops":[{"x":283,"y":432,"r":40,"ang":90}],"sparks":[[112,262],[170,396],[372,520]],"solution":[[0.3,[1]],[1.3,[0]]],"notes":{"0":"C5","1":"E5"},"win":"0.72 s"},
     {"id":"hc1","ch":3,"name":"Hook and String","hint":"Hook, then string","note":"The hook catches her as she falls and swings her over the golden string. Let her go onto the string, then pull it back as far as it goes and let go.","puppets":[{"x":80,"y":200}],"strings":[{"p":0,"at":"lh","x":64}],"platforms":[[318,420,390,420,"door"]],"door":{"x":354},"harps":[{"x1":180,"y1":573,"x2":300,"y2":587,"d":[20,40,60]}],"sparks":[[99,365],[248,395],[285,445]],"solution":[[0.33,[0]],[2.09,["h0"]],[2.77,["g0=60"]],[3.72,["g0!"]]],"win":"0.40 s","notes":{"0":"E5","h0":"C5"},"hooks":[[76,320,150]]},
     {"id":"rv07","ch":3,"name":"There and Back","hint":"The trampoline sends her back","note":"The chapter finale. The deepest mark throws the puppet across the stage and onto a hook. But the door is back on the left, below where she started. Let go of the hook so she falls onto the trampoline: it sends her back across to the door.","puppets":[{"x":66,"y":170}],"strings":[{"p":0,"at":"lh","x":66}],"platforms":[[10,550,66,550,"door"],[235,699,295,678,"pad"],[140,490,230,490]],"door":{"x":38},"hooks":[[323,224,323]],"sparks":[[192,114],[341,384],[200,574]],"solution":[[0.3,[0]],[1.7,["g0=60"]],[2.8,["g0!"]],[5.1,["h0"]]],"win":"0.22 s","notes":{"0":"E5","h0":"E5"},"harps":[{"x1":30,"y1":396,"x2":140,"y2":424,"d":[20,40,60]}]},
     {"id":"g02","ch":4,"name":"Battering Ram","hint":"The sandbag will set her swinging","note":"The puppet hangs still and won’t swing on her own. Release the sandbag: it strikes her and sets her swinging — then let her go on the upswing.","puppets":[{"x":166,"y":293}],"weights":[{"x":43,"y":269,"r":13,"m":29.61302558296642}],"strings":[{"p":0,"at":"rh","x":208},{"w":0,"x":205},{"w":0,"x":8}],"platforms":[[311,478,392,478,"door"],[394,358,394,478]],"door":{"x":352},"sparks":[[260,325],[318,308],[362,354]],"solution":[[0.45,[2]],[1.63,[0]]],"win":"0.86 s","notes":{"0":"F#4","1":"E4","2":"F#4"}},
@@ -2659,7 +2596,7 @@ body.act-on .hud * { pointer-events: none !important; }
     {"id":"g09","ch":4,"name":"Doorkeeper","hint":"While she stands, the way is open","note":"A puppet stands on the button, and the wall stays open while she is there. Bring the other one through first, then release the doorkeeper.","puppets":[{"x":387,"y":197},{"x":304,"y":519}],"strings":[{"p":0,"at":"rh","x":392},{"p":0,"at":"lh","x":274},{"p":1,"at":"rh","x":346},{"p":1,"at":"lh","x":262}],"platforms":[[165,470,92,470,"door"],[184,98,184,700,"gate"],[338,585,212,585,"door"],[322,579,286,579,"plate hold"]],"wires":[[3,1]],"doors":[{"x":128,"pl":0},{"x":242,"pl":2}],"sparks":[[309,252],[219,255],[169,333]],"solution":[[0.34,[0]],[1.2,[1]],[2.8,[2,3]]],"win":"0.40 s","notes":{"0":"B4","1":"A4","2":"F#3","3":"F#3"}},
     {"id":"g01","ch":4,"name":"Hammock","hint":"Unclasp their hands, then one by one","note":"Two puppets hold hands between two threads. Cut the link — each swings her own way, and each has to be let go on time.","puppets":[{"x":153,"y":260},{"x":244,"y":241}],"strings":[{"p":0,"at":"lh","x":56},{"p":0,"at":"rh","p2":1,"at2":"lh"},{"p":1,"at":"rh","x":360}],"platforms":[[8,393,89,393,"door"],[6,273,6,393],[317,408,392,408,"door"],[394,288,394,408]],"doors":[{"x":48,"pl":0},{"x":355,"pl":2}],"sparks":[[98,303],[304,289],[364,300]],"solution":[[0.53,[1]],[1.19,[2]],[1.78,[0]]],"win":"0.88 s","notes":{"0":"F#4","1":"D5","2":"F#4"}},
     {"id":"g12","ch":4,"name":"A Floor Appears","hint":"Floor first, then the puppet","note":"There is no door yet — only its shadow. The sandbag on the button builds the floor and the door, and then you can throw the puppet.","puppets":[{"x":57,"y":203}],"weights":[{"x":350,"y":148,"r":12,"m":22}],"strings":[{"p":0,"at":"lh","x":8},{"p":0,"at":"rh","x":143},{"w":0,"x":350}],"platforms":[[247,483,339,483,"door gate inv"],[311,260,388,260],[334,254,366,254,"plate"]],"wires":[[2,0]],"door":{"x":293},"sparks":[[228,234],[110,246],[246,330]],"solution":[[0.6,[2]],[1.1,[0]],[2.06,[1]]],"win":"0.46 s","notes":{"0":"B4","1":"A4","2":"D5"}},
-    {"id":"gp1","ch":4,"name":"Hand in Hand","hint":"Let go so she flies into the open hand","note":"New: the open hand. Whoever flies into it is caught and held. The porcelain puppet would break falling to the door, but her friend hangs on a pulley: with her in hand they outweigh the sandbag and sink gently down. Then cut the rope.","puppets":[{"x":120,"y":330,"fragile":true},{"x":240,"y":297,"angle":180,"palm":"rh"}],"weights":[{"x":330,"y":300,"r":12,"m":15}],"strings":[{"p":0,"at":"lh","x":60},{"p":0,"at":"rh","x":180},{"pul":[236,110,330,110],"a":{"p":1,"at":"lf"},"b":{"w":0}}],"platforms":[[310,318,350,318],[150,650,330,650,"door"]],"door":{"x":240},"sparks":[[160,372],[196,322],[258,520]],"solution":[[0.3,[0]],[1.6,[1]],[3.8,[2]]],"notes":{"0":"F#4","1":"B4","2":"D5"},"win":"0.84 s"},
+    {"id":"g16","ch":4,"name":"Open and Shut","hint":"Through the first wall, then the sandbag","note":"One button works both walls: it opens the far wall and shuts the near one. Swing the puppet through the near wall, then let the sandbag land on the button before she reaches the far one.","puppets":[{"x":24,"y":204}],"weights":[{"x":336,"y":184,"r":12,"m":22}],"strings":[{"p":0,"at":"lh","x":8},{"p":0,"at":"rh","x":142},{"w":0,"x":336}],"platforms":[[290,600,376,600,"door"],[160,98,160,700,"gate inv"],[270,98,270,700,"gate"],[301,321,371,321],[320,315,352,315,"plate"]],"wires":[[4,1],[4,2]],"door":{"x":333},"sparks":[[73,252],[144,266],[226,294]],"solution":[[1.06,[0]],[1.62,[2]],[1.89,[1]]],"win":"0.30 s","notes":{"0":"A4","1":"F#4","2":"B4"}},
     {"id":"g15","ch":4,"name":"Lever","hint":"A sandbag tosses a sandbag","note":"A heavy sandbag drops on the seesaw and tosses a light one straight onto the button. The wall opens — then the puppet.","puppets":[{"x":45,"y":250}],"weights":[{"x":46,"y":589,"r":11,"m":10},{"x":161,"y":352,"r":13,"m":39}],"strings":[{"p":0,"at":"lh","x":8},{"p":0,"at":"rh","x":160},{"w":1,"x":161}],"planks":[{"x":103,"y":578,"len":174,"angle":-21,"max":21,"lips":"l"}],"platforms":[[303,590,376,590,"door"],[256,98,256,700,"gate"],[135,613,227,613],[151,607,211,607,"plate"]],"wires":[[3,1]],"door":{"x":340},"sparks":[[276,306],[130,301],[221,301]],"solution":[[0.65,[2]],[1.56,[0]],[2.6,[1]]],"win":"0.42 s","notes":{"0":"A4","1":"F#4","2":"D4"}},
     {"id":"g06","ch":4,"name":"Two and a Button","hint":"First the one who opens the way","note":"One puppet falls onto the button by her door — and the wall in the other one’s way opens. Order decides.","puppets":[{"x":51,"y":250},{"x":341,"y":202}],"strings":[{"p":0,"at":"lh","x":8},{"p":0,"at":"rh","x":132},{"p":1,"at":"lh","x":299},{"p":1,"at":"rh","x":383}],"platforms":[[229,631,316,631,"door"],[195,98,195,700,"gate"],[249,374,375,374,"door"],[325,368,357,368,"plate"]],"wires":[[3,1]],"doors":[{"x":273,"pl":0},{"x":279,"pl":2}],"sparks":[[162,240],[147,293],[225,457]],"solution":[[0.73,[2,3]],[1.43,[0]],[2.28,[1]]],"win":"0.30 s","notes":{"0":"A4","1":"A4","2":"B4","3":"B4"}},
     {"id":"v2","ch":4,"name":"Whip","hint":"Together they swing harder","note":"A double pendulum: both puppets swing together, and the lower one must be let go at the crack of the whip. Then the upper one.","win":"0.36 s","puppets":[{"x":90,"y":190},{"x":40,"y":330}],"strings":[{"p":0,"at":"lh","x":20},{"p":0,"at":"rh","x":230},{"p":0,"at":"rf","p2":1,"at2":"rh"},{"p":1,"at":"lh","x":10}],"platforms":[[250,560,392,560,"door"],[394,440,394,560]],"door":{"x":330},"sparks":[[232,268],[86,409],[216,460]],"solution":[[0.3,[0,3]],[1,[2]],[1.3,[1]]],"fails":[[[0.3,[3]],[1,[2]]],[[0.3,[0]],[1,[3]]]],"notes":{"0":"E4","1":"D5","2":"F#5","3":"A4"}},
@@ -2672,11 +2609,11 @@ body.act-on .hud * { pointer-events: none !important; }
     {"id":"wg1","ch":5,"name":"The Wings","hint":"Send her off the right side","note":"New: the wings. Whatever flies off one side of the stage comes back in from behind the other, just as fast. The door is walled off from her side: swing her out to the right and let go.","puppets":[{"x":160,"y":220}],"strings":[{"p":0,"at":"lh","x":90},{"p":0,"at":"rh","x":280}],"platforms":[[32,600,102,600,"door"],[102,150,102,600]],"door":{"x":58},"wings":{"y1":200,"y2":640},"sparks":[[262,282],[354,276],[38,470]],"solution":[[0.3,[0]],[1.2,[1]]],"notes":{"0":"F#4","1":"B4"},"win":"0.44 s"},
     {"id":"e17","ch":5,"name":"Rubber Hook","hint":"A hook on an elastic springs back","note":"The thick thread on the hook is an elastic. It catches the puppet and tosses her up. Let go of the hook on the rise.","puppets":[{"x":33,"y":258}],"strings":[{"p":0,"at":"lh","x":8},{"p":0,"at":"rh","x":100}],"platforms":[[167,572,248,572,"door"]],"door":{"x":208},"hooks":[[149,317,149,84,158,0.84]],"sparks":[[103,298],[156,371],[181,459]],"solution":[[0.49,[0]],[1.35,[1]],[2.09,["h0"]]],"win":"0.56 s","notes":{"0":"E4","1":"E4","h0":"D4"}},
     {"id":"e14","ch":5,"name":"Parachute","hint":"With a balloon she glides","note":"The slingshot throws the puppet, and a small balloon keeps her from falling fast. Release the balloon above the door.","puppets":[{"x":351,"y":448}],"weights":[{"x":359,"y":355,"r":13,"m":4,"lift":1}],"strings":[{"p":0,"at":"rh","x":392,"y":453},{"p":0,"at":"lh","x":194,"y":419,"elastic":797,"rest":0.28},{"w":0,"p2":0,"at2":"rf"}],"platforms":[[118,698,53,698,"door"]],"door":{"x":85},"sparks":[[48,510],[207,446],[124,481]],"solution":[[0.3,[0]],[0.52,[1]],[1.15,[2]]],"win":"0.46 s","notes":{"0":"B4","1":"B4","2":"F#4"}},
-    {"id":"wd2","ch":5,"name":"Wind on Cue","hint":"Switch the wind on in time","note":"The machine is silent until a sandbag lands on the button. Drop the sandbag so the wind starts as the puppet flies past. The wind lays it on the golden string: the middle mark throws it to the door.","puppets":[{"x":322,"y":232}],"weights":[{"x":93,"y":146,"r":12,"m":22}],"strings":[{"p":0,"at":"rh","x":382},{"p":0,"at":"lh","x":253},{"w":0,"x":93}],"platforms":[[127,238,60,238],[109,232,77,232,"plate"],[76,590,136,590,"door"]],"wires":[[1,"f0"]],"fans":[{"x":35,"y":352,"ang":0,"len":271,"w":145,"f":1132}],"sparks":[[259,272],[204,344],[214,435]],"solution":[[0.36,[0]],[0.77,[2]],[1.16,[1]],[2.35,["g0=40"]],[4.62,["g0!"]]],"win":"0.44 s","notes":{"0":"F#4","1":"F#4","2":"B4"},"door":{"x":106},"harps":[{"x1":167,"y1":634,"x2":304,"y2":605,"d":[20,40,60]}]},
+    {"id":"e13","ch":5,"name":"Cocked","hint":"The sandbag pulls the trigger","note":"The elastic is stretched, and a grey cable holds the puppet down. Drop the sandbag on the button: the lock opens and the elastic flings her up. Cut the elastic while she flies.","puppets":[{"x":308,"y":482}],"weights":[{"x":79,"y":157,"r":12,"m":22}],"strings":[{"p":0,"at":"lh","x":229,"elastic":210,"rest":0.35},{"p":0,"at":"rf","x":313,"y":567,"cable":true},{"w":0,"x":79}],"platforms":[[116,279,43,279],[95,273,63,273,"plate"],[153,468,80,468,"door"]],"wires":[[1,"s1"]],"door":{"x":116},"sparks":[[246,285],[197,241],[165,299]],"solution":[[0.37,[2]],[1.49,[0]]],"win":"0.94 s","notes":{"0":"F#4","1":"B4","2":"A4"}},
     {"id":"e15","ch":5,"name":"Hatch","hint":"Open the hatch first","note":"The balloon will carry the puppet up, but the hatch in the ceiling is shut. A sandbag on the button opens it. Up top the balloon rolls along the roof — release it above the door.","puppets":[{"x":159,"y":629}],"weights":[{"x":201,"y":509,"r":15,"m":12,"lift":3.6},{"x":51,"y":305,"r":12,"m":22}],"strings":[{"p":0,"at":"lf","x":152,"y":704},{"w":0,"p2":0,"at2":"rh"},{"w":1,"x":51}],"platforms":[[205,411,392,411,"door"],[8,411,97,411],[205,411,97,411,"gate"],[127,184,362,135],[362,135,362,181],[33,405,69,405,"plate"]],"wires":[[5,2]],"door":{"x":265},"sparks":[[153,387],[181,352],[225,342]],"solution":[[0.37,[2]],[0.64,[0]],[2.98,[1]]],"win":"wide","notes":{"0":"B4","1":"A4","2":"D4"}},
     {"id":"r3","ch":5,"name":"Elastic","hint":"","note":"An elastic between two puppets: the right one becomes an anchor for the left. First the left, then the link, then the right.","win":"0.30 s","puppets":[{"x":80,"y":260},{"x":300,"y":240}],"strings":[{"p":0,"at":"lh","x":60},{"p":1,"at":"rh","x":330},{"p":0,"at":"rh","p2":1,"at2":"lh","elastic":500,"rest":0.35}],"platforms":[[250,600,392,600,"door"],[394,480,394,600]],"door":{"x":330},"sparks":[[162,376],[310,324],[327,424]],"solution":[[0.3,[0]],[0.95,[2]],[1.15,[1]]],"notes":{"0":"F#4","1":"D5","2":"B4"}},
     {"id":"e08","ch":5,"name":"Balloon and Peg","hint":"From the balloon onto the peg","note":"The balloon lifts the puppet. Release the balloon at the right moment — the peg catches her as she falls, and then on to the door.","puppets":[{"x":181,"y":525}],"weights":[{"x":223,"y":405,"r":15,"m":12,"lift":2.02}],"strings":[{"p":0,"at":"lf","x":174,"y":625},{"w":0,"p2":0,"at2":"rh"}],"platforms":[[210,549,286,549,"door"]],"door":{"x":248},"hooks":[[188,278]],"sparks":[[170,220],[172,305],[205,335]],"solution":[[0.17,[0]],[2.32,[1]],[2.98,["h0"]]],"win":"0.38 s","notes":{"0":"B4","1":"A4","h0":"B4"}},
-    {"id":"e05","ch":5,"name":"Pop and Catch","hint":"The needle frees her, the hook throws her","note":"The chapter finale. The balloon is tied to her hand with a grey link, and only the needle can burst it. Let her sway on one thread, then let go so that the balloon finds the needle. The hook on the elastic catches her as she falls: let go of it on the upswing towards the door.","puppets":[{"x":130,"y":520}],"weights":[{"x":150,"y":420,"r":15,"m":12,"lift":2.1}],"strings":[{"p":0,"at":"lf","x":210,"y":650},{"p":0,"at":"rf","x":60,"y":650},{"w":0,"p2":0,"at2":"rh","cable":true}],"platforms":[[318,460,382,460,"door"]],"door":{"x":350},"sparks":[[312,480],[96,258],[90,318]],"solution":[[0.39,[1]],[0.67,[0]],[3.86,["h0"]]],"win":"0.32 s","notes":{"0":"B4","1":"B4","2":"B4","h0":"F#4"},"blades":[[140,128,140,152]],"hooks":[[140,340,220,84,158,0.84]]},
+    {"id":"wd2","ch":5,"name":"Wind on Cue","hint":"Switch the wind on in time","note":"The chapter finale. The machine is silent until a sandbag lands on the button. Drop the sandbag so the wind starts as the puppet flies past. The wind lays her on the golden string: the middle mark throws her to the door.","puppets":[{"x":322,"y":232}],"weights":[{"x":93,"y":146,"r":12,"m":22}],"strings":[{"p":0,"at":"rh","x":382},{"p":0,"at":"lh","x":253},{"w":0,"x":93}],"platforms":[[127,238,60,238],[109,232,77,232,"plate"],[76,590,136,590,"door"]],"wires":[[1,"f0"]],"fans":[{"x":35,"y":352,"ang":0,"len":271,"w":145,"f":1132}],"sparks":[[259,272],[204,344],[214,435]],"solution":[[0.36,[0]],[0.77,[2]],[1.16,[1]],[2.35,["g0=40"]],[4.62,["g0!"]]],"win":"0.44 s","notes":{"0":"F#4","1":"F#4","2":"B4"},"door":{"x":106},"harps":[{"x1":167,"y1":634,"x2":304,"y2":605,"d":[20,40,60]}]},
     {"id":"w1","ch":6,"name":"Carriage","hint":"The puppeteer drives the puppet","note":"New: the carriage. The puppeteer moves the mount along. Drop the puppet over the narrow ledge, and remember she flies forward with the carriage.","win":"0.28 s","rigs":[{"t":"line","x0":50,"x1":350,"v":75,"wait":0.6}],"puppets":[{"x":8,"y":250}],"strings":[{"p":0,"at":"rh","rig":0}],"platforms":[[230,620,300,620,"door"]],"door":{"x":265},"sparks":[[124,287],[168,294],[212,374]],"solution":[[2.3,[0]]],"notes":{"0":"C5"}},
     {"id":"m01","ch":6,"name":"Moving Door","hint":"Aim ahead of it","note":"New: the moving platform. The door rides back and forth: throw so the puppet lands on it as it comes by.","puppets":[{"x":-2,"y":190}],"strings":[{"p":0,"at":"lh","x":8},{"p":0,"at":"rh","x":95}],"platforms":[[199,471,278,471,"door"]],"rigs":[{"t":"slide","x0":74,"x1":200,"y":471,"T":2.41,"ph":-0.475,"plat":true}],"movers":[{"pl":0,"rig":0}],"doors":[{"x":238,"pl":0}],"sparks":[[87,241],[125,291],[142,351]],"solution":[[0.35,[0]],[0.95,[1]]],"win":"0.34 s","notes":{"0":"A4","1":"A4"}},
     {"id":"cr1","ch":6,"name":"Carriage in Hand","hint":"Lead the carriage by the white ring","note":"New: the carriage in your hand. Take the white ring and lead it: the carriage follows your finger and stops on a mark. Carry the puppet over the wall and let her go on the swing.","lesson":"car","puppets":[{"x":346,"y":274}],"strings":[{"p":0,"at":"lh","rig":0,"dx":-12},{"p":0,"at":"rh","rig":0,"dx":12}],"platforms":[[114,637,197,637,"door"],[298,420,298,720]],"rigs":[{"t":"car","x0":346,"notches":[170,261,346],"v":150}],"door":{"x":156},"sparks":[[297,309],[207,305],[170,393]],"solution":[[0.47,["c0=261"]],[1.91,[0,1]]],"win":"0.36 s","notes":{"0":"E4","1":"E4"}},
@@ -2697,22 +2634,22 @@ body.act-on .hud * { pointer-events: none !important; }
     {"id":"wa2","ch":7,"name":"Anchor","hint":"Let go of the sandbag under the gap","note":"In water the puppet floats and the sandbag sinks. The sandbag takes her down onto the sled, and the sled carries her under the stone shelf. Cut the sandbag away while she is under the gap: she floats up to the door. Anywhere else the shelf holds her down.","win":"0.48 s","puppets":[{"x":55,"y":160}],"weights":[{"x":64,"y":242,"r":11,"m":80}],"strings":[{"p":0,"at":"lh","x":25},{"p":0,"at":"rh","x":85},{"w":0,"p2":0,"at2":"rf"}],"platforms":[[15,400,15,700],[385,400,385,700],[15,700,385,700],[100,510,196,510],[246,510,380,510],[252,475,322,475,"door"],[36,650,92,650],[36,630,36,650],[92,630,92,650],[52,644,76,644,"plate"]],"door":{"x":287},"pools":[{"x1":20,"x2":380,"y":470,"bottom":695}],"sparks":[[57,514],[90,571],[226,545]],"solution":[[0.31,[0,1]],[3.65,[2]]],"notes":{"0":"D4","1":"G4","2":"B3"},"rigs":[{"t":"line","x0":0,"x1":270,"y":0,"v":220,"wait":0.15,"plat":true}],"movers":[{"pl":6,"rig":0},{"pl":7,"rig":0},{"pl":8,"rig":0},{"pl":9,"rig":0}],"wires":[[9,"r0"]]},
     {"id":"bk35","ch":7,"name":"Closing Window","hint":"Beat the sandbag","note":"The sandbag lifts the puppet, then lands on the button — and the window in the wall closes. Let go so the puppet flies through the window first.","puppets":[{"x":317,"y":386}],"weights":[{"x":162,"y":300,"r":12,"m":30}],"strings":[{"pul":[223,161],"a":{"p":0,"at":"lh"},"b":{"w":0}},{"w":0,"x":162}],"platforms":[[176,550,240,550],[188,544,228,544,"plate"],[291,98,291,318],[291,485,291,730],[291,318,291,485,"gate inv"],[292,494,376,494,"door"]],"wires":[[1,4]],"door":{"x":334},"sparks":[[236,370],[288,354],[311,403]],"solution":[[0.22,[1]],[0.84,[0]]],"win":"0.24 s","notes":{"0":"A3","1":"E4"}},
     {"id":"bk37","ch":7,"name":"Pulley Parachute","hint":"The balloon won’t let her fall fast","note":"A small balloon is tied to the puppet’s foot. Lift her with the sandbag and release the rope — she flies and glides. Release the balloon when she is above the door.","puppets":[{"x":297,"y":381}],"weights":[{"x":119,"y":267,"r":12,"m":32},{"x":307,"y":293,"r":13,"m":5,"lift":1.01}],"strings":[{"pul":[198,165],"a":{"p":0,"at":"lh"},"b":{"w":0}},{"w":0,"x":119},{"w":1,"p2":0,"at2":"lf"}],"platforms":[[110,553,33,553,"door"]],"door":{"x":71},"sparks":[[42,450],[250,226],[177,144]],"solution":[[0.16,[1]],[1.49,[0]],[2.59,[2]]],"win":"0.36 s","notes":{"0":"A3","1":"G4","2":"A4"}},
-    {"id":"sd1","ch":7,"name":"Hourglass","hint":"Wait for the sand","note":"New: sand. This sandbag has a hole: the sand runs out and the bag grows lighter. Once it is lighter than the puppet, she sinks. Porcelain breaks if she falls from high up, so let her swing low before you let go.","puppets":[{"x":60,"y":300,"fragile":true}],"weights":[{"x":300,"y":300,"r":12,"m":15,"sand":2,"empty":3}],"strings":[{"pul":[150,110,300,110],"a":{"p":0,"at":"rh"},"b":{"w":0}},{"p":0,"at":"lh","x":20}],"platforms":[[275,318,325,318],[185,650,290,650,"door"]],"door":{"x":232},"sparks":[[204,318],[84,470],[150,578]],"solution":[[0.3,[1]],[4.8,[0]]],"notes":{"0":"D4","1":"G3"},"win":"0.78 s"},
+    {"id":"sd1","ch":7,"name":"Hourglass","hint":"Wait for the sand","note":"New: sand. This sandbag has a hole: the sand runs out and the bag grows lighter. Once it is lighter than the puppet, she sinks. The door hides under a low roof, so wait until she swings low enough to pass beneath it.","puppets":[{"x":60,"y":300}],"weights":[{"x":300,"y":300,"r":12,"m":15,"sand":2,"empty":3}],"strings":[{"pul":[150,110,300,110],"a":{"p":0,"at":"rh"},"b":{"w":0}},{"p":0,"at":"lh","x":20}],"platforms":[[275,318,325,318],[205,650,290,650,"door"],[212,490,300,490]],"door":{"x":232},"sparks":[[204,318],[84,470],[150,578]],"solution":[[0.3,[1]],[5,[0]]],"notes":{"0":"D4","1":"G3"},"win":"0.84 s"},
     {"id":"bk36","ch":7,"name":"Pulley and Pair","hint":"Friend first, then the rope","note":"The puppet rises on a rope, holding her friend by the hand. The rise sets the friend swinging: unclasp their hands as she flies towards her door, then release the rope.","puppets":[{"x":312,"y":402},{"x":362,"y":489}],"weights":[{"x":124,"y":301,"r":12,"m":46}],"strings":[{"pul":[178,154],"a":{"p":0,"at":"lh"},"b":{"w":0}},{"w":0,"x":124},{"p":1,"at":"lh","p2":0,"at2":"rh"}],"platforms":[[59,329,132,329,"door"],[214,537,288,537,"door"]],"doors":[{"pl":0,"x":96},{"pl":1,"x":251}],"sparks":[[60,198],[198,385],[196,322]],"solution":[[0.36,[1]],[1.62,[2]],[2.02,[0]]],"win":"0.26 s","notes":{"0":"G3","1":"E4","2":"B4"}},
     {"id":"bk38","ch":7,"name":"Pulley and Rubber Hook","hint":"The rubber hook will toss her","note":"The sandbag lifts the puppet. Release the rope so the rubber hook catches her — it tosses her up. Let go of the hook on the rise towards the door.","puppets":[{"x":124,"y":506}],"weights":[{"x":294,"y":377,"r":12,"m":33}],"strings":[{"pul":[219,181],"a":{"p":0,"at":"rh"},"b":{"w":0}},{"w":0,"x":294}],"platforms":[[24,280,112,280,"door"]],"door":{"x":68},"hooks":[[150,155,150,84,237,0.6]],"sparks":[[60,192],[182,350],[232,104]],"solution":[[0.2,[1]],[1.47,[0]],[3.22,["h0"]]],"win":"0.24 s","notes":{"0":"D3","1":"D4","h0":"B3"}},
-    {"id":"bk34","ch":7,"name":"Two Ropes","hint":"Which sandbag first?","note":"The puppet holds two ropes over two wheels, each with its own sandbag. The one you release first pulls her towards its wheel. Choose the order and release both ropes in flight to the door.","puppets":[{"x":203,"y":434}],"weights":[{"x":51,"y":300,"r":12,"m":15},{"x":334,"y":270,"r":12,"m":18}],"strings":[{"pul":[94,169],"a":{"p":0,"at":"lh"},"b":{"w":0}},{"pul":[290,163],"a":{"p":0,"at":"rh"},"b":{"w":1}},{"w":0,"x":51},{"w":1,"x":334}],"platforms":[[284,459,357,459,"door"]],"door":{"x":321},"sparks":[[117,397],[152,300],[226,218]],"solution":[[0.19,[2]],[1.24,[3]],[1.9,[0,1]]],"win":"0.16 s","notes":{"0":"G3","1":"A3","2":"E4","3":"G4"}},
+    {"id":"bk34","ch":7,"name":"Two Ropes","hint":"Which sandbag first?","note":"The chapter finale. The puppet holds two ropes over two wheels, each with its own sandbag. The one you release first pulls her towards its wheel. Choose the order and release both ropes in flight to the door.","puppets":[{"x":203,"y":434}],"weights":[{"x":51,"y":300,"r":12,"m":15},{"x":334,"y":270,"r":12,"m":18}],"strings":[{"pul":[94,169],"a":{"p":0,"at":"lh"},"b":{"w":0}},{"pul":[290,163],"a":{"p":0,"at":"rh"},"b":{"w":1}},{"w":0,"x":51},{"w":1,"x":334}],"platforms":[[284,459,357,459,"door"]],"door":{"x":321},"sparks":[[117,397],[152,300],[226,218]],"solution":[[0.19,[2]],[1.24,[3]],[1.9,[0,1]]],"win":"0.16 s","notes":{"0":"G3","1":"A3","2":"E4","3":"G4"}},
     {"id":"sc01","ch":8,"name":"Scissors","hint":"Scissors will cut the grey cable","note":"A grey cable can’t be cut by hand. Swing the puppet and drop the sandbag on the button — the scissors snap shut. The sandbag takes a while to fall: drop it early.","puppets":[{"x":23,"y":251}],"weights":[{"x":357,"y":204,"r":12,"m":22}],"strings":[{"p":0,"at":"lh","x":8},{"p":0,"at":"rh","x":133,"cable":true},{"w":0,"x":357}],"platforms":[[200,516,292,516,"door"],[326,331,388,331],[341,325,373,325,"plate"]],"wires":[[2,"r0"]],"rigs":[{"t":"snip","cx":104,"cy":135,"ang":0,"open":35,"T":0.16}],"blades":[{"rig":0,"side":1,"len":76},{"rig":0,"side":-1,"len":76}],"door":{"x":246},"sparks":[[156,302],[84,297],[206,351]],"solution":[[0.52,[0]],[0.97,[2]]],"win":"0.74 s","notes":{"0":"B4","1":"A4","2":"B4"}},
     {"id":"sc05","ch":8,"name":"Scissors and Balloon","hint":"Pop the balloon with the scissors","note":"The balloon lifts the puppet past open scissors. Drop the sandbag so the scissors close on the balloon above the door.","puppets":[{"x":160,"y":509}],"weights":[{"x":202,"y":389,"r":15,"m":13,"lift":2.05},{"x":325,"y":251,"r":12,"m":22}],"strings":[{"p":0,"at":"rf","x":244,"y":605},{"p":0,"at":"lf","x":63,"y":622},{"w":0,"p2":0,"at2":"rh"},{"w":1,"x":325}],"platforms":[[292,381,358,381],[309,375,341,375,"plate"],[166,662,233,662,"door"]],"wires":[[1,"r0"]],"rigs":[{"t":"snip","cx":92,"cy":222,"ang":0,"open":31,"T":0.16}],"blades":[{"rig":0,"side":1,"len":66},{"rig":0,"side":-1,"len":66}],"door":{"x":200},"sparks":[[111,448],[129,371],[188,431]],"solution":[[0.22,[0]],[0.63,[1]],[1.13,[3]]],"win":"0.50 s","notes":{"0":"C#5","1":"C#5","2":"C#5","3":"A4"}},
     {"id":"gr1","ch":8,"name":"Greying Thread","hint":"The grey creeps down","note":"New: the thread turns grey. The grey creeps from the bar down to the hand: the grey part can’t be cut, and when the grey reaches the hand the thread becomes a cable. Swing at once — there will be no second swing.","puppets":[{"x":328,"y":213}],"strings":[{"p":0,"at":"rh","x":391},{"p":0,"at":"lh","x":255,"harden":2.51}],"platforms":[[170,441,92,441,"door"]],"door":{"x":131},"sparks":[[287,251],[206,255],[164,327]],"solution":[[0.36,[0]],[1.22,[1]]],"win":"0.44 s","notes":{"0":"B4","1":"B4"}},
     {"id":"gr3","ch":8,"name":"Greying Sandbag","hint":"The sandbag’s thread is greying","note":"The scissors close when the sandbag falls on the button. The sandbag’s thread is turning grey — drop it while you still can, and so that the scissors release the puppet on the rise towards the door.","puppets":[{"x":112,"y":234}],"weights":[{"x":56,"y":291,"r":12,"m":22}],"strings":[{"p":0,"at":"lh","x":81},{"p":0,"at":"rh","x":226,"cable":true},{"w":0,"x":56,"harden":1.55}],"platforms":[[318,416,390,416,"door"],[20,417,93,417],[40,411,72,411,"plate"]],"wires":[[2,"r0"]],"rigs":[{"t":"snip","cx":251,"cy":136,"ang":180,"open":35,"T":0.16}],"blades":[{"rig":0,"side":1,"len":75},{"rig":0,"side":-1,"len":77}],"door":{"x":354},"sparks":[[176,282],[252,288],[327,308]],"solution":[[0.46,[0]],[0.89,[2]]],"win":"0.56 s","notes":{"0":"B4","1":"B4","2":"A4"}},
     {"id":"sc38","ch":8,"name":"Clockwork","hint":"They close on their own","note":"New: these scissors need no button — they close on their own, slowly, like a clock hand, and cut both grey cables at once. Start each puppet swinging so that the snip finds her flying towards her door.","puppets":[{"x":105,"y":245},{"x":342,"y":400}],"strings":[{"p":0,"at":"lh","x":20},{"p":0,"at":"rh","x":180,"cable":true},{"p":1,"at":"rh","x":398},{"p":1,"at":"lh","x":220,"cable":true}],"platforms":[[304,690,368,690,"door"],[76,490,140,490,"door"]],"rigs":[{"t":"snip","cx":140,"cy":126,"ang":0,"open":34,"T":2.6}],"blades":[{"rig":0,"side":1,"len":112},{"rig":0,"side":-1,"len":112}],"sparks":[[262,336],[300,470],[141,439]],"solution":[[0.8,[2]],[1.43,[0]]],"win":"0.50 s","notes":{"0":"C#5","1":"C#5","2":"A4","3":"A4"},"doors":[{"pl":0,"x":336},{"pl":1,"x":108}]},
-    {"id":"sc15","ch":8,"name":"Blade and Wall","hint":"The blade frees the key","note":"A sandbag key hangs on a grey cable. A pendulum with a blade cuts the cable, the sandbag drops on the button and opens the wall. Then the puppet.","puppets":[{"x":17,"y":245}],"weights":[{"x":312,"y":268,"r":12,"m":22},{"x":206,"y":130,"r":11,"m":20}],"strings":[{"p":0,"at":"lh","x":8},{"p":0,"at":"rh","x":106},{"w":0,"x":312,"cable":true},{"w":1,"x":251},{"w":1,"x":170}],"platforms":[[187,643,277,643,"door"],[165,98,165,700,"gate"],[275,367,349,367],[296,361,328,361,"plate"]],"wires":[[3,1]],"blades":[{"w":1,"len":25,"ang":0}],"door":{"x":232},"sparks":[[138,228],[86,288],[135,291]],"solution":[[0.75,[4]],[1.7,[0]],[2.71,[1]]],"win":"0.42 s","notes":{"0":"B4","1":"B4","2":"A4","3":"E5","4":"E5"}},
+    {"id":"sc12","ch":8,"name":"Snip, and Up","hint":"The scissors free the counterweight","note":"She hangs on a pulley rope, and its counterweight is held by a grey cable under the scissors. Drop the sandbag on the button: the scissors cut the cable, and the counterweight lifts her. Cut her rope on the rise.","puppets":[{"x":328,"y":476}],"weights":[{"x":144,"y":293,"r":12,"m":33},{"x":72,"y":214,"r":12,"m":22}],"strings":[{"pul":[236,169],"a":{"p":0,"at":"lh"},"b":{"w":0}},{"w":0,"x":144,"cable":true},{"w":1,"x":72}],"platforms":[[325,420,392,420,"door"],[394,300,394,420],[37,339,108,339],[56,333,88,333,"plate"]],"wires":[[3,"r0"]],"rigs":[{"t":"snip","cx":174,"cy":107,"ang":180,"open":32,"T":0.16}],"blades":[{"rig":0,"side":1,"len":83},{"rig":0,"side":-1,"len":83}],"door":{"x":359},"sparks":[[260,415],[301,364],[356,329]],"solution":[[0.32,[2]],[1.83,[0]]],"win":"0.44 s","notes":{"0":"F#3","1":"F#4","2":"B4"}},
     {"id":"pn1","ch":8,"name":"Skittles","hint":"The row takes a while to fall","note":"New: skittles. A falling skittle knocks over the next one. Drop the sandbag on the first: the row falls, the last skittle lands on the button and the scissors snap. The row takes a while to fall, so drop the sandbag while she swings away from the door.","puppets":[{"x":370,"y":210}],"weights":[{"x":206,"y":480,"r":12,"m":18}],"strings":[{"p":0,"at":"rh","x":392},{"p":0,"at":"lh","x":240,"cable":true},{"w":0,"x":206}],"platforms":[[196,560,328,560],[330,560,374,560,"plate"],[30,640,130,640,"door"]],"pins":[{"x":212,"y":560},{"x":242,"y":560},{"x":272,"y":560},{"x":302,"y":560}],"wires":[[1,"r0"]],"rigs":[{"t":"snip","cx":292,"cy":132,"ang":180,"open":34,"T":0.16}],"blades":[{"rig":0,"side":-1,"len":96},{"rig":0,"side":1,"len":96}],"door":{"x":80},"sparks":[[300,300],[182,291],[124,410]],"solution":[[0.3,[0]],[2.9,[2]]],"notes":{"0":"B4","1":"A4","2":"E5"},"win":"0.66 s"},
     {"id":"sc19","ch":8,"name":"Slow Balloon","hint":"Let the balloon go first","note":"The scissors close when the balloon presses the button under the ledge — but the balloon rises slowly. Let it go first, then swing the puppet, so that the snip comes as she rises towards the door.","puppets":[{"x":90,"y":215}],"weights":[{"x":60,"y":600,"r":15,"m":10,"lift":0.7}],"strings":[{"p":0,"at":"lh","x":15},{"p":0,"at":"rh","x":200,"cable":true},{"w":0,"x":60,"y":680}],"platforms":[[262,300,326,300,"door"],[26,440,94,440],[44,446,76,446,"plate"]],"wires":[[2,"r0"]],"rigs":[{"t":"snip","cx":138,"cy":128,"ang":0,"open":34,"T":0.16}],"blades":[{"rig":0,"side":1,"len":112},{"rig":0,"side":-1,"len":112}],"door":{"x":294},"sparks":[[119,252],[189,270],[255,262]],"solution":[[0.09,[2]],[0.76,[0]]],"win":"0.50 s","notes":{"0":"C#5","1":"C#5","2":"E5"}},
     {"id":"sc33","ch":8,"name":"A Friend Snips","hint":"Her friend works the scissors","note":"The scissors’ button is by her friend’s door. Swing the puppet on the cable and drop the friend so the scissors snap as the puppet rises.","puppets":[{"x":366,"y":242},{"x":75,"y":175}],"strings":[{"p":0,"at":"rh","x":392},{"p":0,"at":"lh","x":267,"cable":true},{"p":1,"at":"rh","x":117},{"p":1,"at":"lh","x":33}],"platforms":[[191,471,120,471,"door"],[167,346,41,346,"door"],[91,340,59,340,"plate"]],"wires":[[2,"r0"]],"rigs":[{"t":"snip","cx":295,"cy":138,"ang":180,"open":34,"T":0.16}],"blades":[{"rig":0,"side":-1,"len":83},{"rig":0,"side":1,"len":83}],"doors":[{"pl":0,"x":155},{"x":137,"pl":1}],"sparks":[[198,432],[198,277],[291,289]],"solution":[[0.43,[0]],[3.59,[2,3]]],"win":"0.36 s","notes":{"0":"B4","1":"B4","2":"C#5","3":"C#5"}},
     {"id":"sc41","ch":8,"name":"Scissors and Elastic","hint":"Scissors release, the elastic flings","note":"The puppet hangs on a grey cable, with an elastic running down from her foot. The sandbag on the button closes the scissors on the rise — the elastic yanks the puppet. Cut the elastic as she flies to the door.","puppets":[{"x":55,"y":238}],"weights":[{"x":349,"y":276,"r":12,"m":22}],"strings":[{"p":0,"at":"lh","x":12},{"p":0,"at":"rh","x":164,"cable":true},{"p":0,"at":"rf","x":142,"y":410,"elastic":301,"rest":0.44},{"w":0,"x":349}],"platforms":[[176,698,252,698,"door"],[312,404,386,404],[333,398,365,398,"plate"]],"wires":[[2,"r0"]],"rigs":[{"t":"snip","cx":191,"cy":130,"ang":180,"open":30,"T":0.16}],"blades":[{"rig":0,"side":1,"len":77},{"rig":0,"side":-1,"len":77}],"door":{"x":214},"sparks":[[214,285],[224,597],[49,503]],"solution":[[0.33,[0]],[0.49,[3]],[3.45,[2]]],"win":"0.26 s","notes":{"0":"B4","1":"B4","2":"E5","3":"A4"}},
     {"id":"sc14","ch":8,"name":"Two Snips","hint":"Two snips","note":"The puppet hangs on two grey cables, each with its own scissors and sandbag. The first snip sets her swinging, the second lets her go.","puppets":[{"x":146,"y":194}],"weights":[{"x":58,"y":193,"r":12,"m":22},{"x":358,"y":142,"r":12,"m":22}],"strings":[{"p":0,"at":"lh","x":100,"cable":true},{"p":0,"at":"rh","x":223,"cable":true},{"w":0,"x":58},{"w":1,"x":358}],"platforms":[[277,423,367,423,"door"],[22,342,94,342],[42,336,74,336,"plate"],[325,284,391,284],[342,278,374,278,"plate"]],"wires":[[2,"r0"],[4,"r1"]],"rigs":[{"t":"snip","cx":127,"cy":128,"ang":180,"open":29,"T":0.16,"grip":0.65},{"t":"snip","cx":196,"cy":130,"ang":0,"open":30,"T":0.16,"grip":0.65}],"blades":[{"rig":0,"side":1,"len":76},{"rig":0,"side":-1,"len":76},{"rig":1,"side":1,"len":77},{"rig":1,"side":-1,"len":77}],"door":{"x":322},"sparks":[[282,240],[234,238],[120,192]],"solution":[[0.26,[2]],[1.01,[3]]],"win":"0.28 s","notes":{"0":"C#5","1":"C#5","2":"C#5","3":"E5"}},
-    {"id":"sc35","ch":8,"name":"Knife on a Balloon","hint":"The balloon carries a knife","note":"The chapter finale. Both cables are grey. Drop the sandbag on the button: the scissors cut one cable, and she swings on the other. Then release the balloon, which carries a knife up to the cable. Release it early enough for the knife to meet her as she swings towards the door.","puppets":[{"x":90,"y":260}],"weights":[{"x":260,"y":460,"r":14,"m":10,"lift":1.6},{"x":366,"y":120,"r":12,"m":22}],"strings":[{"p":0,"at":"lh","x":16,"cable":true},{"p":0,"at":"rh","x":230,"cable":true},{"w":0,"x":260,"y":520},{"w":1,"x":366}],"platforms":[[102,600,158,600,"door"],[322,206,390,206],[340,200,372,200,"plate"]],"wires":[[2,"r0"]],"rigs":[{"t":"snip","cx":56,"cy":126,"ang":180,"open":30,"T":0.16}],"blades":[{"w":0,"len":34,"ang":0},{"rig":0,"side":-1,"len":56},{"rig":0,"side":1,"len":56}],"sparks":[[150,390],[384,294],[336,246]],"solution":[[0.29,[3]],[1.92,[2]]],"win":"0.36 s","notes":{"0":"C#5","1":"C#5","2":"E5","3":"E5"},"door":{"x":130}},
+    {"id":"sc42","ch":8,"name":"Balloon and Two Snips","hint":"The balloon closes the second scissors","note":"The chapter finale. Both cables are grey. Drop the sandbag on the button: the first scissors cut one cable, and she swings on the other. The second scissors close when the balloon presses the button under the shelf, and it rises slowly. Release it early enough for the snip to find her swinging towards the door.","puppets":[{"x":90,"y":260}],"weights":[{"x":265,"y":600,"r":14,"m":10,"lift":0.8},{"x":366,"y":120,"r":12,"m":22}],"strings":[{"p":0,"at":"lh","x":16,"cable":true},{"p":0,"at":"rh","x":230,"cable":true},{"w":0,"x":265,"y":670},{"w":1,"x":366}],"platforms":[[94,600,166,600,"door"],[322,206,390,206],[340,200,372,200,"plate"],[235,400,295,400],[249,406,281,406,"plate"],[90,500,90,600]],"wires":[[2,"r0"],[4,"r1"]],"rigs":[{"t":"snip","cx":56,"cy":126,"ang":180,"open":30,"T":0.16},{"t":"snip","cx":258,"cy":128,"ang":180,"open":30,"T":0.16}],"blades":[{"rig":0,"side":-1,"len":56},{"rig":0,"side":1,"len":56},{"rig":1,"side":-1,"len":72},{"rig":1,"side":1,"len":72}],"sparks":[[150,390],[384,294],[336,246]],"solution":[[0.29,[3]],[1,[2]]],"win":"0.36 s","notes":{"0":"C#5","1":"C#5","2":"E5","3":"E5"},"door":{"x":130}},
     {"id":"dk01","ch":9,"name":"Lights Out","hint":"Remember where the exit is","note":"The light goes out almost at once. The door glows by itself and the threads glint faintly — the rest you will have to remember.","puppets":[{"x":-5,"y":207}],"strings":[{"p":0,"at":"lh","x":8},{"p":0,"at":"rh","x":70}],"platforms":[[80,314,149,373,"slide"],[149,373,168,383,"slide"],[168,383,189,387,"slide"],[189,387,210,387,"slide"],[210,387,231,381,"slide"],[301,466,363,466,"door"]],"door":{"x":332},"sparks":[[94,272],[243,360],[281,369]],"solution":[[0.51,[0]],[1.43,[1]]],"dark":{"follow":0,"r":118},"win":"0.78 s","notes":{"0":"E4","1":"E4"}},
     {"id":"dk20","ch":9,"name":"Night Lift","hint":"Raise the door","note":"The door rides a lift down below; a sandbag on the button raises the lift. All of it in the dark.","puppets":[{"x":341,"y":244}],"weights":[{"x":68,"y":156,"r":12,"m":22}],"strings":[{"p":0,"at":"rh","x":371},{"p":0,"at":"lh","x":216},{"w":0,"x":68}],"platforms":[[131,601,62,601,"door"],[107,247,29,247],[84,241,52,241,"plate"]],"wires":[[2,"r0"]],"rigs":[{"t":"line","x0":96,"x1":96,"y0":601,"y1":412,"v":79,"plat":true}],"movers":[{"pl":0,"rig":0}],"door":{"x":96},"sparks":[[150,234],[276,294],[191,302]],"solution":[[0.37,[2]],[0.67,[0]],[1.93,[1]]],"dark":{"path":[[320,276],[96,556]],"T":3.4,"r":100},"win":"0.82 s","notes":{"0":"E4","1":"D4","2":"A4"}},
     {"id":"dk09","ch":9,"name":"Sleeping Hook","hint":"Only a hook in the light catches","note":"New: a hook in the dark sleeps and catches no one; only a hook in the light wakes. Let her fly past the sleeping one into the lit one, and swing on to the door.","puppets":[{"x":73,"y":229}],"strings":[{"p":0,"at":"lh","x":32},{"p":0,"at":"rh","x":141}],"platforms":[[324,508,392,508,"door"]],"door":{"x":358},"sparks":[[115,267],[203,333],[298,467]],"solution":[[0.38,[0]],[1.18,[1]],[2.26,["h1"]]],"dark":[{"at":[214,428],"r":90}],"win":"0.42 s","notes":{"0":"E4","1":"G4","h1":"B4"},"lightRule":true,"hooks":[[190,316],[214,420,280]]},
@@ -3046,24 +2983,6 @@ body.act-on .hud * { pointer-events: none !important; }
       },
       boing(x) { tone(150, 0, 0.42, 'sine', 0.32, 360, x, 0.18); tone(300, 0.01, 0.2, 'triangle', 0.05, 520, x, 0.18); },
       tink(x) { tone(1760, 0, 0.3, 'triangle', 0.08, null, x, 0.3); tone(2637, 0.012, 0.22, 'sine', 0.05, null, x, 0.3); },
-      // porcelain breaking: a dry crack, two bigger pieces that ring, then a spill of small ones settling
-      shatter(x) {
-        if (!ac || !noise) return;
-        const t = ac.currentTime;
-        const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-        src.buffer = noise; f.type = 'highpass'; f.frequency.value = 2200;
-        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.24, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
-        src.connect(f); f.connect(g); out(g, x, 0.35); src.start(t); src.stop(t + 0.09);
-        // a piece rings with an unharmonic overtone, as a small plate does
-        const clink = (fr, at, vol, dur, px) => { tone(fr, at, dur, 'sine', vol, null, px, 0.4); tone(fr * 2.76, at, dur * 0.35, 'sine', vol * 0.45, null, px, 0.4); };
-        clink(1900 + Math.random() * 400, 0.003, 0.07, 0.26, x - 12);
-        clink(2700 + Math.random() * 500, 0.024, 0.05, 0.2, x + 14);
-        let at = 0.06;
-        for (let k = 0; k < 9; k++) {
-          clink(3100 + Math.random() * 2800, at, 0.032 * (1 - k / 11), 0.05 + Math.random() * 0.06, x + (Math.random() - 0.5) * 90);
-          at += 0.018 + Math.random() * 0.03 * (1 + k * 0.35);
-        }
-      },
       // a gold string clicking into a mark
       tick(x) { tone(2200, 0, 0.035, 'square', 0.025, null, x, 0.08); tone(1100, 0, 0.05, 'sine', 0.04, null, x, 0.08); },
       save() { [392, 493.88, 587.33].forEach((f, i) => tone(f, i * 0.09, 1.2, 'triangle', 0.08, null, null, 0.4)); },
@@ -3394,8 +3313,7 @@ body.act-on .hud * { pointer-events: none !important; }
     for (let k = 0; k < n; k++) {
       const p = w.puppets[k];
       for (let i = 0; i < 13; i++) { pos[k * 26 + i * 2] = p.x[i]; pos[k * 26 + i * 2 + 1] = p.y[i]; }
-      // a broken puppet is gone from the stage: the way back finds her whole again from the moment before
-      meta[k * 2] = p.alpha; meta[k * 2 + 1] = p.broken ? 2 : MODE[p.mode] || 0;
+      meta[k * 2] = p.alpha; meta[k * 2 + 1] = MODE[p.mode] || 0;
     }
     const alive = new Uint8Array(w.strings.length);
     for (let i = 0; i < w.strings.length; i++) alive[i] = w.strings[i].alive ? 1 : 0;
@@ -3596,7 +3514,6 @@ body.act-on .hud * { pointer-events: none !important; }
     const T = rec.frames[rec.frames.length - 1].t;
     const dur = clamp(0.35 + T * 0.1, 0.55, 1.2);
     rewind = { frames: rec.frames, u: 0, dur, k: rec.frames.length - 1, alive: rec.frames[rec.frames.length - 1].alive };
-    for (const f of fx) if (f.kind === 'shard') { f.bx = f.x; f.by = f.y; f.brot = f.rot; f.life = f.max = 99; }
     state = 'rewind';
     $('result').hidden = true;
     liftTo = 0;
@@ -4082,15 +3999,9 @@ body.act-on .hud * { pointer-events: none !important; }
         case 'stuck':
           $('btn-restart').classList.add('nudge');
           break;
-        case 'shatter':
-          shards(ev);
-          Sound.shatter(ev.x);
-          buzz([16, 40, 8]);
-          break;
         case 'lost':
-          // porcelain: a moment longer, to see the pieces settle
-          state = 'lost'; lostTimer = ev.broken ? 1.1 : 0.6;
-          Sound.fail(); toast(ev.broken ? 'The puppet shattered' : 'The puppet fell');
+          state = 'lost'; lostTimer = 0.6;
+          Sound.fail(); toast('The puppet fell');
           fail();
           break;
         case 'won':
@@ -4132,7 +4043,7 @@ body.act-on .hud * { pointer-events: none !important; }
       fx.push({ kind: 'dot', x, y: y + 3, vx: dir * (30 + Math.random() * 70), vy: -(15 + Math.random() * 40), life: 0.5, max: 0.5, size: 1.2 + Math.random(), color: COL.limb, grav: 160 });
     }
   }
-  // the top of the ledge under (x, y): where a chip of porcelain comes to rest
+  // the top of the ledge under (x, y): where the sand running out of a bag lands
   function ledgeBelow(x, y) {
     let best = null;
     for (const pl of world.platforms) {
@@ -4143,52 +4054,12 @@ body.act-on .hud * { pointer-events: none !important; }
     }
     return best;
   }
-  const onLedge = (f) => { const pl = f.floor.pl; return f.x >= Math.min(pl.x1, pl.x2) && f.x <= Math.max(pl.x1, pl.x2); };
-  // porcelain flies apart: chips from all over the body spin, fall, skip on the ledge and lie there
-  function shards(ev) {
-    const p = world.puppets[ev.id];
-    if (!p) return;
-    const n = reduced ? 12 : 30;
-    for (let k = 0; k < n; k++) {
-      const j = k % 13, x = p.x[j] + (Math.random() - 0.5) * 7, y = p.y[j] + (Math.random() - 0.5) * 7;
-      const a = -Math.PI * (0.08 + 0.84 * Math.random()), v = 50 + Math.random() * 170, life = 1.6 + Math.random() * 0.9;
-      const white = j === I.HEAD || j === I.LS || j === I.RS || j === I.LP || j === I.RP;
-      fx.push({ kind: 'shard', x, y, ox: x, oy: y, t0: world.t, vx: ev.vx * 0.15 + Math.cos(a) * v, vy: Math.sin(a) * v, life, max: life, size: (white ? 1.8 : 1.4) + Math.random() * 2.4, rot: Math.random() * PI2, spin: (Math.random() - 0.5) * 22, color: white ? COL.ink : COL.limb, floor: ledgeBelow(x, y), form: Math.random() });
-    }
-    fx.push({ kind: 'ring', x: ev.x, y: ev.y, life: 0.4, max: 0.4, r0: 5, r1: 26, color: COL.ink });
-  }
-  function stepShard(f, dt) {
-    if (f.floor && !onLedge(f)) { f.floor = ledgeBelow(f.x, f.y); f.rest = false; }
-    else if (!f.floor && !f.rest) f.floor = ledgeBelow(f.x, f.y);
-    const fl = f.floor, lift = f.size * 0.35;
-    if (f.rest) {
-      // lying on the ledge, sliding to a stop along it
-      f.vx *= Math.exp(-dt * 9); f.x += f.vx * dt;
-      if (fl) f.y = fl.pl.y1 + ((f.x - fl.pl.x1) / fl.pl.dx) * fl.pl.dy - fl.pl.r - lift;
-      return;
-    }
-    f.vy += 1150 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.spin * dt;
-    if (!fl) return;
-    const top = fl.pl.y1 + ((f.x - fl.pl.x1) / fl.pl.dx) * fl.pl.dy - fl.pl.r - lift;
-    if (f.y >= top) {
-      f.y = top;
-      if (f.vy < 90) { f.rest = true; f.vy = 0; f.spin = 0; } else { f.vy *= -0.32; f.vx *= 0.6; f.spin *= -0.5; }
-    }
-  }
-  // on the way back the chips fly up to where they broke off, and at the moment of the fall she is whole again
-  function backShard(f) {
-    const fr = rewind.frames, ft = fr[rewind.k].t, T = fr[fr.length - 1].t;
-    if (ft < f.t0) { f.life = 0; return; }
-    const u = clamp((ft - f.t0) / Math.max(0.05, T - f.t0), 0, 1), e = u * u * (3 - 2 * u);
-    f.x = f.ox + (f.bx - f.ox) * e; f.y = f.oy + (f.by - f.oy) * e; f.rot = f.brot * e;
-  }
   function updateFx(dt) {
     for (let i = fx.length - 1; i >= 0; i--) {
       const f = fx[i];
       f.life -= dt;
       if (f.life <= 0) { fx.splice(i, 1); continue; }
-      if (f.kind === 'shard') { if (rewind && f.bx != null) backShard(f); else stepShard(f, dt); }
-      else if (f.kind === 'dot' || f.kind === 'mote') {
+      if (f.kind === 'dot' || f.kind === 'mote') {
         f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.grav || 0) * dt;
         f.vx *= 0.97; if (!f.grav) f.vy *= 0.97;
       } else if (f.kind === 'bubble') {
@@ -4526,43 +4397,18 @@ body.act-on .hud * { pointer-events: none !important; }
     ctx.strokeStyle = COL.steel; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.ellipse(x, y, r * 0.6, r * 0.66, 0, Math.PI * 1.08, Math.PI * 1.42); ctx.stroke();
   }
-  // blades are the only sharp things on the stage, so they are drawn as nothing else is: flat steel slivers with straight
-  // edges running to a point; no shine, no bevel, no handle of their own: whatever carries one holds it at its base.
-  // Their steel is a middle grey: white belongs to the puppets, the sparks, the rings and the light of the doors
+  // the blades of the shears are the only sharp things on the stage, so they are drawn as nothing else is: flat steel
+  // slivers with straight edges running to a point; no shine, no bevel. Their steel is a middle grey: white belongs to the
+  // puppets, the sparks, the rings and the light of the doors
   const STEEL = COL.light;
   // a sliver from its base (x1, y1) to its point (x2, y2): wa wide to the one side of that line, wb to the other
   function sliver(g, x1, y1, x2, y2, wa, wb) {
     const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
     g.beginPath(); g.moveTo(x1 - nx * wa, y1 - ny * wa); g.lineTo(x2, y2); g.lineTo(x1 + nx * wb, y1 + ny * wb); g.closePath(); g.fill();
   }
-  // the shape of one blade, filled on g in its current fill
-  function bladeShape(g, b) {
-    const rig = b.rig != null ? world.rigs[b.rig] : null;
-    if (rig && rig.t === 'snip') {
-      // a blade of the shears: the back straight from the screw to the point, the edge straight along the inside
-      sliver(g, b.x1, b.y1, b.x2, b.y2, b.side > 0 ? 0.7 : 4.6, b.side > 0 ? 4.6 : 0.7);
-    } else if (!rig && b.w == null) {
-      // a needle under a ledge
-      sliver(g, b.x1, b.y1, b.x2, b.y2, 1.5, 1.5);
-    } else {
-      // a knife: a straight back and a straight edge running out to the point; on a sandbag it grows out of the bag
-      const L = Math.hypot(b.x2 - b.x1, b.y2 - b.y1) || 1, k = b.w != null ? 3 / L : 0;
-      sliver(g, b.x1 - (b.x2 - b.x1) * k, b.y1 - (b.y2 - b.y1) * k, b.x2, b.y2, 1, rig ? 4.8 : 4.2);
-    }
-  }
-  // a knife on a carriage hangs from it on a short grey holder, so it never seems to float on its own
-  const holderOf = (b) => { const rig = b.rig != null ? world.rigs[b.rig] : null; return rig && rig.t !== 'wheel' && rig.t !== 'snip' && (b.dx || b.dy); };
-  const isSnip = (b) => b.rig != null && world.rigs[b.rig].t === 'snip';
-  function drawBlades() {
-    ctx.lineCap = 'round';
-    for (const b of world.blades) {
-      // the blades of the shears are drawn with their halves (snipHalf)
-      if (isSnip(b)) continue;
-      if (holderOf(b)) { ctx.strokeStyle = COL.thing; ctx.lineWidth = 3; line(b.x1 - b.dx, b.y1 - b.dy + 3, b.x1, b.y1); }
-      ctx.fillStyle = STEEL;
-      bladeShape(ctx, b);
-    }
-  }
+  // the shape of one blade of the shears, filled on g in its current fill: the back straight from the screw to the point,
+  // the edge straight along the inside
+  function bladeShape(g, b) { sliver(g, b.x1, b.y1, b.x2, b.y2, b.side > 0 ? 0.7 : 4.6, b.side > 0 ? 4.6 : 0.7); }
   // shears are two halves turning on one screw, one behind the other, as real shears are: what they cut runs between
   // their blades. Each half, seen from the stalls: a steel blade from the screw out to its point (its back straight on
   // the outer side, its edge straight along the inside), a steel boss round the screw, and on the other side a grey shank
@@ -4777,15 +4623,6 @@ body.act-on .hud * { pointer-events: none !important; }
       for (const k of pl.fans || []) { const f = world.fans[k]; if (f) out.push({ pl, mx, my, x: f.x, y: f.y }); }
       for (const L of world.lightDefs || []) if (L.at && L.plate === pl.idx) out.push({ pl, mx, my, x: L.at[0], y: BAR + 17 });
     });
-    // a hoop shows what it moves the same way: the link runs from its middle, the bead runs when it lights
-    for (const h of world.hoops) {
-      const pl = h.uiLink || (h.uiLink = { get pressed() { return h.done; }, get pressT() { return h.doneT; } }), mx = h.x, my = h.y;
-      for (const gi of h.gates) { const g = world.platforms[gi]; out.push({ pl, mx, my, x: g.x1 + (g.x2 - g.x1) * 0.25, y: g.y1 + (g.y2 - g.y1) * 0.25 }); }
-      for (const k of h.rel) { const st = world.strings[k]; if (st) out.push({ pl, mx, my, x: st.ax0 != null ? st.ax0 : st.A.x, y: (st.ay0 != null ? st.ay0 : st.A.y) + 4.2 }); }
-      for (const k of h.runs) { const rig = world.rigs[k]; if (!rig) continue; const p = C.rigPos(rig, world.rigT(k, world.t)); out.push({ pl, mx, my, x: p[0], y: rig.t === 'wheel' ? p[1] : p[1] + 4 }); }
-      for (const k of h.fans) { const f = world.fans[k]; if (f) out.push({ pl, mx, my, x: f.x, y: f.y }); }
-      for (const k of h.bags) { const b = world.weights[k]; if (b) out.push({ pl, mx, my, x: b.x, y: b.y }); }
-    }
     return out;
   }
   function drawLinks() {
@@ -5295,35 +5132,26 @@ body.act-on .hud * { pointer-events: none !important; }
 
   // ---------- the circus: hoops, skittles, the wings, hands that hold each other ----------
   // a hoop seen edge on: a thin ring standing across the stage, its two knobs where it crosses the stage line. The half
-  // behind her is drawn before the puppets and the half in front after them, so that she flies through it. Grey, wound
-  // with dark tape; flown through, it lights up white as a pressed plate does, and stays lit
-  const HOOP_K = 0.3, WARM_RGB = [246, 243, 236];
+  // behind her is drawn before the puppets and the half in front after them, so that she flies through it. Waiting, it is
+  // the same clean ring it will be when lit, only pale, with a breath of light inside; flown through, it lights up white,
+  // glows, and stays lit
+  const HOOP_K = 0.3, WARM_RGB = [246, 243, 236], HOOP_IDLE = 0.4;
   function hoopRing(x, y, r, ux, uy, front, lit, k, bloom) {
     const a = Math.atan2(uy, ux), rx = r + 1, ry = r * HOOP_K;
-    if (!front && lit > 0) { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.scale(1, 0.5); glowAt(0, 0, rx + 10 + 8 * bloom, (0.2 + 0.3 * bloom) * lit); ctx.restore(); }
+    if (!front) {
+      // the light inside it: a breath while it waits, a glow once lit (brighter for a moment as it lights)
+      const g = lit > 0 ? (0.2 + 0.3 * bloom) * lit : 0.05;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.scale(1, 0.5); glowAt(0, 0, rx + 10 + 8 * bloom, g); ctx.restore();
+    }
     const base = front ? LIGHT_RGB : THING_RGB, hot = front ? WARM_RGB : [196, 194, 189];
     ctx.lineCap = 'round';
-    ctx.strokeStyle = lit > 0 ? 'rgb(' + mixRGB(base, hot, lit).join(',') + ')' : litRGB(base, k);
+    ctx.strokeStyle = lit > 0 ? 'rgb(' + mixRGB(base, hot, Math.max(HOOP_IDLE, lit)).join(',') + ')' : litRGB(mixRGB(base, hot, HOOP_IDLE), k);
     ctx.lineWidth = front ? 3.2 : 2.6;
     // the front half lies on the side of (-uy, ux): below a hoop that lies flat, to the left of an upright one
     ctx.beginPath(); ctx.ellipse(x, y, rx, ry, a, front ? 0 : Math.PI, front ? Math.PI : PI2); ctx.stroke();
     if (!front) return;
-    if (lit < 0.5) {
-      // dark tape wound round the front of it, leaning along the ring
-      ctx.strokeStyle = litRGB(THING_RGB, k); ctx.lineWidth = 1.5;
-      const ca = Math.cos(a), sa = Math.sin(a);
-      for (let i = 1; i <= 5; i++) {
-        const th = (Math.PI * i) / 6, ex = rx * Math.cos(th), ey = ry * Math.sin(th);
-        let tx = -rx * Math.sin(th), ty = ry * Math.cos(th);
-        const tl = Math.hypot(tx, ty) || 1;
-        tx /= tl; ty /= tl;
-        const lx = -ty * 1.9 + tx * 1.1, ly = tx * 1.9 + ty * 1.1;
-        const px = x + ex * ca - ey * sa, py = y + ex * sa + ey * ca, qx = lx * ca - ly * sa, qy = lx * sa + ly * ca;
-        line(px - qx, py - qy, px + qx, py + qy);
-      }
-    }
     // the knobs: the two hard places where it crosses the stage
-    ctx.fillStyle = lit > 0.5 ? '#ffffff' : litRGB(RIM_RGB, k);
+    ctx.fillStyle = lit > 0.5 ? '#ffffff' : litRGB(mixRGB(RIM_RGB, WARM_RGB, HOOP_IDLE), k);
     for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(x + ux * r * s, y + uy * r * s, 2.7, 0, PI2); ctx.fill(); }
   }
   // what a hoop hangs by: a grey cable from the bar to its upper knob (to both knobs, when it lies flat)
@@ -6209,7 +6037,7 @@ body.act-on .hud * { pointer-events: none !important; }
   const PX = new Float64Array(13), PY = new Float64Array(13);
   function drawPuppet(p, t) {
     if (p.mode === 'gone' || p.mode === 'cannon' || p.alpha <= 0) return;
-    if (p.broken || (p.mode === 'lost' && p.y[I.HEAD] > H + 200)) return;
+    if (p.mode === 'lost' && p.y[I.HEAD] > H + 200) return;
     const s = p.s;
     let still = 0;
     if (p.mode === 'phys' && !reduced) {
@@ -6231,7 +6059,7 @@ body.act-on .hud * { pointer-events: none !important; }
       const f = cameo.fear;
       for (let i = 0; i < 13; i++) { PX[i] += Math.sin(t * 53 + i * 1.9 + p.id * 3.1) * 0.75 * f; PY[i] += Math.cos(t * 47 + i * 2.3 + p.id) * 0.5 * f; }
     }
-    drawBody(PX, PY, s, clamp(p.alpha, 0, 1), false, p.fragile, pupMotion(p, p.x, p.y, t));
+    drawBody(PX, PY, s, clamp(p.alpha, 0, 1), false, pupMotion(p, p.x, p.y, t));
   }
 
   // ---------- a puppet: made in the same light as the glove ----------
@@ -6267,17 +6095,14 @@ body.act-on .hud * { pointer-events: none !important; }
     round: [[0.74, 0, 0], [0.9, 0.11, 0.11], [1, 0.28, 0.28]],
     side: 0.75,                  // a long thing (a limb, a hand) is lit across it: its side towards the lamp at least this much
     limb: [[0.72, 0, 0], [1, 0.25, 0.25]], // a limb's tones from the shade in, as the round ones are given
-    gloss: [244, 0.2, 0.5],      // porcelain is glazed: a bright streak on the torso and a spot on the head (the tone of
-                                 // its lit side under the streak, the streak's width and how far out, against the radius)
   };
   const BODY = { ink: 255, joint: 189, limb: 130 };
   let pupK = 1; // how bright she is: the far rows of the field of the freed are darker
   let pupLite = false; // many small puppets at once (the field of the freed): no shadows thrown from one part on another
-  // a warm white and warm greys, as the glove's ivory is, its shade a little warmer still; porcelain is a cooler white
-  const PUP_TINT = { warm: [[1, 0.992, 0.975], [1, 0.98, 0.95]], cool: [[0.975, 0.985, 1], [0.955, 0.97, 1]] };
-  let pupTint = PUP_TINT.warm;
+  // a warm white and warm greys, as the glove's ivory is, its shade a little warmer still
+  const PUP_TINT = [[1, 0.992, 0.975], [1, 0.98, 0.95]];
   const pupGrey = (v, shade) => {
-    const t = pupTint[shade ? 1 : 0];
+    const t = PUP_TINT[shade ? 1 : 0];
     return 'rgb(' + Math.round(clamp(v * t[0] * pupK, 0, 255)) + ',' + Math.round(clamp(v * t[1] * pupK, 0, 255)) + ',' + Math.round(clamp(v * t[2] * pupK, 0, 255)) + ')';
   };
   // how she goes, for the drawing only: where her torso was, how fast it goes, and how far round she is turned (+1 when
@@ -6400,20 +6225,6 @@ body.act-on .hud * { pointer-events: none !important; }
       ctx.fill();
     }
   }
-  // a glaze catches the light in a streak along the lit side of the torso and a spot on the head
-  function pupGloss(P, s, head) {
-    const G = PUP.gloss;
-    const dx = P.dx, dy = P.dy, ax = dy, ay = -dx, la = GLX * ax + GLY * ay, ld = GLX * dx + GLY * dy, sa = la < 0 ? -1 : 1;
-    const c = P.torso.c, r = Math.min(c[4], c[5]), cx = (c[0] + c[2]) / 2, cy = (c[1] + c[3]) / 2, o = r * G[2];
-    ctx.strokeStyle = ctx.fillStyle = pupGrey(255); ctx.lineCap = 'round'; ctx.lineWidth = r * G[1];
-    if (!head) {
-      const u0 = (-6 + 4 * ld) * s, u1 = (2 + 4 * ld) * s, bx = cx + ax * sa * o, by = cy + ay * sa * o;
-      ctx.beginPath(); ctx.moveTo(bx + dx * u0, by + dy * u0); ctx.lineTo(bx + dx * u1, by + dy * u1); ctx.stroke();
-      return;
-    }
-    const h = P.head.e, rh = Math.min(h[2], h[3]);
-    ctx.beginPath(); ctx.ellipse(h[0] + GLX * rh * 0.42, h[1] + GLY * rh * 0.42, rh * 0.24, rh * 0.15, Math.atan2(GLY, GLX) + Math.PI / 2, 0, PI2); ctx.fill();
-  }
   // a limb: its two pieces and the hand or the foot in one fill for each tone (the ball at the joint covers where they
   // meet), and the ball over them
   // a piece of a limb (c, as a capsule) from its end at the ball (j: where that end is in c, 0 or 2) as far along it as t,
@@ -6439,8 +6250,7 @@ body.act-on .hud * { pointer-events: none !important; }
   }
   // many small puppets at once (the field of the freed): the same two tones, but every limb, the torso and the head in
   // a few strokes and fills, the way the puppets were once drawn, and no shadows from one part on another
-  function pupLiteDraw(X, Y, s, crazed) {
-    pupTint = crazed ? PUP_TINT.cool : PUP_TINT.warm;
+  function pupLiteDraw(X, Y, s) {
     const v = BODY.limb, j = BODY.joint, w = 7.8 * s, d = PUP.limb[1][1] * w / 2;
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     // each limb lit across it, as it is in the full drawing (from its shoulder or hip to its hand or foot)
@@ -6465,8 +6275,6 @@ body.act-on .hud * { pointer-events: none !important; }
     const rh = 8 * s, dh = rh * PUP.rim;
     ctx.fillStyle = pupGrey(BODY.ink * PUP.dark, true); ctx.beginPath(); ctx.arc(X[I.HEAD], Y[I.HEAD], rh, 0, PI2); ctx.fill();
     ctx.fillStyle = pupGrey(BODY.ink); ctx.beginPath(); ctx.arc(X[I.HEAD] + GLX * dh, Y[I.HEAD] + GLY * dh, rh - dh, 0, PI2); ctx.fill();
-    if (crazed) crazing(sx, sy, hx, hy, X[I.HEAD], Y[I.HEAD], s);
-    pupTint = PUP_TINT.warm;
   }
   // the shadow of the shapes `from`, moved by (ox, oy) and shrunk by k, on the shapes `onto` only
   function pupCast(onto, from, ox, oy, k, a) {
@@ -6478,10 +6286,9 @@ body.act-on .hud * { pointer-events: none !important; }
     ctx.restore();
   }
   // mo: how she goes (pupMotion), or nothing for a puppet that is not moving on the stage
-  function pupDraw(X, Y, s, crazed, mo) {
-    if (pupLite) { pupLiteDraw(X, Y, s, crazed); return; }
+  function pupDraw(X, Y, s, mo) {
+    if (pupLite) { pupLiteDraw(X, Y, s); return; }
     const T = mo ? mo.T : 0, P = pupParts(X, Y, s, T), small = s * sc < 0.42;
-    pupTint = crazed ? PUP_TINT.cool : PUP_TINT.warm;
     // a near limb that goes across her torso comes out in front of it once she is far enough round, and goes back
     // behind once she has come back round or it no longer crosses her; the change is quick, so that a limb is not seen
     // through for long
@@ -6509,9 +6316,8 @@ body.act-on .hud * { pointer-events: none !important; }
     }
     // turned, the lit side of her torso moves to the near side and its shade grows on the far one
     const ax = P.dy, ay = -P.dx, tm = -PUP.turn[3] * T;
-    const ink = crazed ? PUP.gloss[0] : BODY.ink;
+    const ink = BODY.ink;
     pupTones([P.torso], ink, ax * tm, ay * tm, Math.abs(T) * 0.06, PUP.round);
-    if (crazed) pupGloss(P, s, false);
     if (!small) {
       // the shadows on her torso, cut out by it in one go: her head's under the chin (straight down her body from the
       // head, and a little away from the light), and a near limb's
@@ -6529,9 +6335,6 @@ body.act-on .hud * { pointer-events: none !important; }
     for (const l of near) { ctx.globalAlpha = l.w; pupLimb(l, !small); }
     ctx.globalAlpha = 1;
     pupTones([P.head], ink, ax * tm * 0.6, ay * tm * 0.6, 0, PUP.round);
-    if (crazed) pupGloss(P, s, true);
-    if (crazed) crazing(P.sx, P.sy, P.hx, P.hy, X[I.HEAD], Y[I.HEAD], s);
-    pupTint = PUP_TINT.warm;
   }
   // her outline in one fill: a ghost, a shadow on the cloth
   function pupOutline(X, Y, s) {
@@ -6544,7 +6347,7 @@ body.act-on .hud * { pointer-events: none !important; }
   // a puppet that is fading is drawn whole on a layer of her own and laid down faint, so that her parts do not show through
   // one another
   const pupCv = document.createElement('canvas'), pupCtx = pupCv.getContext('2d');
-  function pupFaint(X, Y, s, alpha, crazed, mo) {
+  function pupFaint(X, Y, s, alpha, mo) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let i = 0; i < 13; i++) { x0 = Math.min(x0, X[i]); x1 = Math.max(x1, X[i]); y0 = Math.min(y0, Y[i]); y1 = Math.max(y1, Y[i]); }
     const pad = 13 * s, M = ctx.getTransform();
@@ -6562,36 +6365,18 @@ body.act-on .hud * { pointer-events: none !important; }
     pupCtx.setTransform(M.a, M.b, M.c, M.d, M.e - bx, M.f - by);
     const keep = ctx;
     ctx = pupCtx;
-    try { pupDraw(X, Y, s, crazed, mo); } finally { ctx = keep; }
+    try { pupDraw(X, Y, s, mo); } finally { ctx = keep; }
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = alpha;
     ctx.drawImage(pupCv, 0, 0, w, h, bx, by, w, h);
     ctx.restore();
   }
   // one puppet from position arrays; a ghost is the same outline, flat and faint
-  function drawBody(X, Y, s, alpha, flat, crazed, mo) {
+  function drawBody(X, Y, s, alpha, flat, mo) {
     if (alpha <= 0.003) return;
     if (flat) { ctx.globalAlpha = alpha; ctx.fillStyle = COL.ink; pupOutline(X, Y, s); ctx.globalAlpha = 1; return; }
-    if (alpha < 0.995) { pupFaint(X, Y, s, alpha, crazed, mo); return; }
-    pupDraw(X, Y, s, crazed, mo);
+    if (alpha < 0.995) { pupFaint(X, Y, s, alpha, mo); return; }
+    pupDraw(X, Y, s, mo);
   }
-  // porcelain: a few fine cracks in the glaze of the body and the head, set in the body's own frame so that they move
-  // with her. Along the body from the shoulders (0) to the hips (1); across it from one edge (-1) to the other (1)
-  const CRACKS = [
-    [[0.14, -0.96], [0.3, -0.4], [0.25, 0.12], [0.42, 0.5]],
-    [[0.3, -0.4], [0.41, -0.66]],
-    [[0.62, 0.96], [0.7, 0.3], [0.84, 0.44]],
-  ];
-  // on the head: from the crown, a little to one side, towards the face (up the body, across it)
-  const HEAD_CRACK = [[0.8, -0.52], [0.3, -0.14], [-0.1, 0.06]];
-  function crazing(sx, sy, hx, hy, cx, cy, s) {
-    const dx = hx - sx, dy = hy - sy, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, w = 10.5 * s, r = 8 * s;
-    ctx.strokeStyle = pupGrey(154, true); ctx.lineWidth = 0.9 * s;
-    ctx.beginPath();
-    for (const c of CRACKS) c.forEach(([a, b], k) => { const x = sx + ux * a * L - uy * b * w, y = sy + uy * a * L + ux * b * w; if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
-    HEAD_CRACK.forEach(([a, b], k) => { const x = cx - ux * a * r - uy * b * r, y = cy - uy * a * r + ux * b * r; if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
-    ctx.stroke();
-  }
-
   // the same curve the core draws for a string, but from recorded positions
   function pathFrom(ax, ay, bx, by, len) {
     const dx = bx - ax, dy = by - ay, d = Math.sqrt(dx * dx + dy * dy), pts = [];
@@ -6646,16 +6431,7 @@ body.act-on .hud * { pointer-events: none !important; }
     if (world.fans.length) drawFans(f.t, f.fo);
     if (world.cannons.length) drawCannons(f.t, f.cn);
     for (let i = 0; i < world.weights.length; i++) if (!f.wts[i * 3 + 2]) drawWeightAt(world.weights[i], f.wts[i * 3], f.wts[i * 3 + 1], 0, f.wm ? f.wm[i] : world.weights[i].m);
-    if (world.blades.length) {
-      world.placeBlades(f.t);
-      for (const b of world.blades) {
-        if (b.w == null) continue;
-        const i = b.w, gone = f.wts[i * 3 + 2], dx = f.wts[i * 3] - world.weights[i].x, dy = f.wts[i * 3 + 1] - world.weights[i].y;
-        if (gone) { b.x1 = b.x2 = b.y1 = b.y2 = -9999; continue; }
-        b.x1 += dx; b.y1 += dy; b.x2 += dx; b.y2 += dy;
-      }
-      drawBlades();
-    }
+    if (world.blades.length) world.placeBlades(f.t);
     const n = world.puppets.length;
     for (let k = 0; k < n; k++) {
       const s = world.puppets[k].s;
@@ -6666,7 +6442,7 @@ body.act-on .hud * { pointer-events: none !important; }
         fromSnap(fb, k); drawBody(GX, GY, s, 0.1 * (back === 4 ? 2 : 1) * fb.meta[k * 2], true);
       }
       if (f.meta[k * 2 + 1] === 2 || f.meta[k * 2 + 1] === 4) continue;
-      fromSnap(f, k); drawBody(GX, GY, s, clamp(f.meta[k * 2], 0, 1), false, world.puppets[k].fragile, pupMotion(world.puppets[k], GX, GY, t));
+      fromSnap(f, k); drawBody(GX, GY, s, clamp(f.meta[k * 2], 0, 1), false, pupMotion(world.puppets[k], GX, GY, t));
     }
     if (world.hoops.length) drawHoops(f.t, true, f.ho, false);
     if (world.palms.length) drawPalms(f);
@@ -6745,13 +6521,6 @@ body.act-on .hud * { pointer-events: none !important; }
       } else if (f.kind === 'bubble') {
         ctx.globalAlpha = Math.min(1, a * 1.6) * 0.7; ctx.strokeStyle = f.color; ctx.lineWidth = 0.9;
         ctx.beginPath(); ctx.arc(f.x, f.y, f.size, 0, PI2); ctx.stroke();
-      } else if (f.kind === 'shard') {
-        // a chip: an uneven little triangle, turned as it spins; it stays white until it fades at the end
-        const s = f.size, c = Math.cos(f.rot), n = Math.sin(f.rot), q = 0.45 + f.form * 0.5;
-        const P = (x, y) => [f.x + x * c - y * n, f.y + x * n + y * c];
-        const a1 = P(s, 0), a2 = P(-0.5 * s, q * s), a3 = P(-0.7 * s, -0.6 * s);
-        ctx.globalAlpha = clamp(f.life / 0.6, 0, 1); ctx.fillStyle = f.color;
-        ctx.beginPath(); ctx.moveTo(a1[0], a1[1]); ctx.lineTo(a2[0], a2[1]); ctx.lineTo(a3[0], a3[1]); ctx.closePath(); ctx.fill();
       } else {
         ctx.globalAlpha = a * (f.kind === 'mote' ? 0.8 : 1); ctx.fillStyle = f.color;
         ctx.beginPath(); ctx.arc(f.x, f.y, f.size, 0, PI2); ctx.fill();
@@ -7248,10 +7017,7 @@ body.act-on .hud * { pointer-events: none !important; }
       } else S.fillRect(p[0] - 13, p[1] - 4, 26, 8);
     });
     for (const hk of world.hooks) if (hk.state === 'ready') ring(hk.x, hk.y, 4.5, 1.5);
-    for (const b of world.blades) {
-      if (holderOf(b)) seg(b.x1 - b.dx, b.y1 - b.dy + 3, b.x1, b.y1, 3);
-      bladeShape(S, b);
-    }
+    for (const b of world.blades) bladeShape(S, b);
     for (const fn of world.fans) {
       const ux = fn.ux, uy = fn.uy, fx = fn.x + ux * 7.5, fy = fn.y + uy * 7.5;
       seg(fn.x - ux * 6, fn.y - uy * 6, fn.x + ux * 5, fn.y + uy * 5, 9);
@@ -7885,7 +7651,6 @@ body.act-on .hud * { pointer-events: none !important; }
       drawGhost(t);
       drawSparks(t);
       drawHooks(t);
-      drawBlades();
       drawPlanks();
       if (world.fans.length) drawFans(t, null);
       drawChains();
@@ -7979,7 +7744,7 @@ body.act-on .hud * { pointer-events: none !important; }
     if (world.hoops.some((h) => h.done)) { drawHoops(world.t, false, null, true); drawHoops(world.t, true, null, true); }
     // where light is the rule the puppets carry no light of their own (it would wake every hook they pass), so they
     // show in the dark as faintly as the threads do
-    if (world.lightRule) for (const p of world.puppets) if (p.mode !== 'gone' && p.alpha > 0) drawBody(p.x, p.y, p.s, 0.42 * fade * clamp(p.alpha, 0, 1), false, p.fragile, pupMotion(p, p.x, p.y, t));
+    if (world.lightRule) for (const p of world.puppets) if (p.mode !== 'gone' && p.alpha > 0) drawBody(p.x, p.y, p.s, 0.42 * fade * clamp(p.alpha, 0, 1), false, pupMotion(p, p.x, p.y, t));
     drawDoor(t);
   }
 
@@ -8087,13 +7852,13 @@ body.act-on .hud * { pointer-events: none !important; }
   const PER_CHAPTER = 12;
   const CHAPTERS = [
     { name: 'Threads', diary: 'One fell through the door. An accident.', nu: 'the cut; one swipe across two threads; order; the pendulum; the slide; a marionette on four threads', feat: 'every level has a stage of its own: a switchback of slides, a wall with a narrow window; by the end two and three puppets, flying towards each other' },
-    { name: 'Hooks', diary: 'They fall on their own. I’ll hang hooks — let them hang again.', nu: 'a hook on a thread that catches a free puppet; the peg; a hook under a shelf; the trapeze — a bar on threads with a loop beneath; the porcelain puppet, who breaks in a long fall', feat: 'a hook brakes the flight and chooses the path; changes from hook to hook, a leap from pendulum to trapeze; a hook lowers the porcelain puppet gently; the first stages wider than the screen' },
-    { name: 'Trampolines', diary: 'I’ll make the floor soft. Let them bounce back to me.', nu: 'the trampoline; the golden string — pull it back and let go, and it throws the puppet across itself; a grey ledge on golden springs; the hoop — fly through it and it opens what it is linked to', feat: 'the deeper you pull, the farther the string throws: toss a puppet to a hook, onto a trampoline or onto another string; a throw on a tether; two puppets crossing in the air; a soft throw for the porcelain one; three strings in a row over the abyss' },
-    { name: 'Together', diary: 'I’ll tie them together — let them drag each other down.', nu: 'the battering sandbag; linked pairs; the double pendulum; the seesaw; buttons and gates; a floor that appears; two buttons at once; a grey cable with a lock; the open hand — whoever flies into it is caught and held', feat: 'puppets and sandbags help each other: a sandbag sets a puppet swinging and opens the way, the seesaw launches, one puppet holds a wall open for another' },
-    { name: 'Elastic and Balloons', diary: 'Elastic will bring any of them back.', nu: 'the elastic: a lift on an elastic, the slingshot, the rubber hook, an elastic between two puppets; the balloon pulls upward, rolls along a sloping ceiling, presses a button from below and bursts on a needle; the fan blows where it faces; the wings — off one side of the stage and back in from the other', feat: 'for the first time a puppet can fly higher than where she started, or drift down slowly under a balloon parachute; a wind switched on by a button; a hatch in the ceiling' },
+    { name: 'Hooks', diary: 'They fall on their own. I’ll hang hooks — let them hang again.', nu: 'a hook on a thread that catches a free puppet; the peg; a hook under a shelf; and the trapeze — a bar on threads with a loop beneath', feat: 'a hook brakes the flight and chooses the path; changes from hook to hook, a leap from pendulum to trapeze; the first stages wider than the screen' },
+    { name: 'Trampolines', diary: 'I’ll make the floor soft. Let them bounce back to me.', nu: 'the trampoline; the golden string — pull it back and let go, and it throws the puppet across itself; a grey ledge on golden springs; the hoop, which shows the way and lights up when she flies through it', feat: 'the deeper you pull, the farther the string throws: toss a puppet to a hook, onto a trampoline or onto another string; a throw on a tether; two puppets crossing in the air; three strings in a row over the abyss' },
+    { name: 'Together', diary: 'I’ll tie them together — let them drag each other down.', nu: 'the battering sandbag; linked pairs; the double pendulum; the seesaw; buttons and gates; a floor that appears; two buttons at once; a grey cable with a lock', feat: 'puppets and sandbags help each other: a sandbag sets a puppet swinging and opens the way, the seesaw launches, one puppet holds a wall open for another' },
+    { name: 'Elastic and Balloons', diary: 'Elastic will bring any of them back.', nu: 'the elastic: a lift on an elastic, the slingshot, the rubber hook, an elastic between two puppets; the balloon pulls upward, rolls along a sloping ceiling, presses a button from below; the fan blows where it faces; the wings — off one side of the stage and back in from the other', feat: 'for the first time a puppet can fly higher than where she started, or drift down slowly under a balloon parachute; a wind switched on by a button; a hatch in the ceiling' },
     { name: 'The Control Bar', diary: 'I’ll work them myself.', nu: 'carriages, wheels, moving platforms and doors, the lift, a button that starts a machine; the jolt — the control bar is yanked up and the puppet flies; the carriage in your hand — lead it by the white ring, with a puppet or a hook', feat: 'the stage moves by itself: aim at a moving target and catch the rhythm; leaps from wheel to wheel and from wheel to string; a round dance of three puppets on one wheel' },
     { name: 'Pulleys and Water', diary: 'I’ll hang them on counterweights. I’ll pour in water. What is heavy sinks and does not let go.', nu: 'a rope over a wheel, the counterweight sandbag, two puppets on one rope, two ropes at once; the rigging — a ledge on ropes you pull yourself by the white ring; the winch — turn the handle and it winds the thread; water and the tap — each quarter turn raises or lowers the water by one mark; and a sandbag with a hole, lighter as the sand runs out', feat: 'solutions by weight: the heavier side does the lifting, and in water the puppet floats while the sandbag sinks; a door under water won’t open, and a puppet swims to a ledge at the waterline by herself; wind over water; the pulley paired with a rubber hook, a linked pair, a parachute and a window that closes' },
-    { name: 'Scissors', diary: 'No hand can break a grey cable.', nu: 'scissors on a button; a pendulum with a blade; grey cables, cut only by a machine; the greying thread — grey creeps down from the bar and the thread turns to cable; skittles — each one that falls knocks over the next', feat: 'levels as machines: a sandbag, a friend or a balloon closes the scissors at the right moment; scissors together with a hook, an elastic and a linked pair; a race against the grey — be quick before the thread turns to cable' },
+    { name: 'Scissors', diary: 'No hand can break a grey cable.', nu: 'scissors on a button; grey cables, cut only by a machine; the greying thread — grey creeps down from the bar and the thread turns to cable; skittles — each one that falls knocks over the next', feat: 'levels as machines: a sandbag, a friend or a balloon closes the scissors at the right moment; scissors together with an elastic, a counterweight and a second pair of scissors; a race against the grey — be quick before the thread turns to cable' },
     { name: 'Darkness', diary: 'I’ll put out the light. No one finds a door in the dark.', nu: 'a stage in darkness; a hook in the dark sleeps and catches no one, and only light wakes it: a lamp that a button lights for a moment, a lantern on a thread or in her hand, a wandering beam, a spotlight on a carriage you lead', feat: 'light becomes a tool: take it from a hook that must sleep, bring it to the one that must wake; the rest you read from memory and from the glint of the threads' },
     { name: 'The Last Thread', diary: 'I’ll come myself.', nu: 'the puppeteer’s hand works the control bar and swings the puppets; a second hand with a hook; a hand that sleeps until a button wakes it; the puppeteer’s own thread, which lets everyone go at once', feat: 'everything together, to the dance of the hand: hooks, seesaws, buttons and walls, a sandbag from the hand, the control bar in the dark; the last level — the puppeteer’s own thread' },
   ];
@@ -8148,17 +7913,6 @@ body.act-on .hud * { pointer-events: none !important; }
     ['Floor-to-be', 'on a button', (c) => { c.dash(10, 60, 74, 60, COL.cable, 1.6); c.door(42, 58, 0.3); }],
     ['Button', 'weigh down', (c) => { c.line(10, 56, 74, 56, COL.thing, 9); c.line(24, 51.2, 60, 51.2, COL.bar, 7); c.line(26, 49, 58, 49, COL.light, 5); }],
     ['Trampoline', 'bounces up', (c) => { c.line(14, 56, 14, 44, COL.thing, 6); c.line(70, 56, 70, 44, COL.thing, 6); c.curve(14, 44, 42, 54, 70, 44, COL.light, 3); }],
-    ['Porcelain', 'fragile', (c) => {
-      // a porcelain puppet: fine cracks in the glaze; on the ledge below, the chips of one that fell
-      c.line(42, 0, 42, 22, COL.thread, 1.6); c.pup(42, 22);
-      c.line(39, 36, 41.4, 38.6, COL.light, 0.8); c.line(41.4, 38.6, 40.6, 40.6, COL.light, 0.8); c.line(40.6, 40.6, 43.4, 43, COL.light, 0.8);
-      c.line(40.2, 23.6, 41.4, 26, COL.light, 0.8); c.line(41.4, 26, 42.4, 27.4, COL.light, 0.8);
-      c.line(10, 76, 74, 76, COL.thing, 6);
-      for (const [x, y, r] of [[20, 71.5, 0.4], [27, 72, 2.2], [56, 71.6, 1.2], [63, 72, 2.8], [33, 72.2, 4.1]]) {
-        const a = 2.4, k = Math.cos(r), n = Math.sin(r);
-        c.poly([[x + a * k, y + a * n], [x - a * 0.5 * k - a * 0.6 * n, y - a * 0.5 * n + a * 0.6 * k], [x - a * 0.7 * k + a * 0.6 * n, y - a * 0.7 * n - a * 0.6 * k]], r > 2 ? COL.limb : COL.ink);
-      }
-    }],
     ['Trapeze', 'loop grabs', (c) => { c.line(28, 0, 28, 40, COL.thread, 1.4); c.line(56, 0, 56, 40, COL.thread, 1.4); c.line(24, 40, 60, 40, COL.thing, 6); c.line(42, 43, 42, 50, COL.thread, 1.4); c.ring(42, 54, 4.5, COL.thread, 1.5); }],
     ['Balance', 'tips over', (c) => { c.line(42, 0, 30, 28, COL.thread, 1.3); c.line(42, 0, 54, 28, COL.thread, 1.3); c.line(10, 28, 74, 28, COL.thing, 5); c.line(12, 28, 12, 50, COL.thread, 1.3); c.dot(12, 58, 8, COL.thing); c.line(72, 28, 72, 40, COL.thread, 1.3); c.pup(72, 40); }],
     ['Wind', 'blows ahead', (c) => {
@@ -8189,12 +7943,6 @@ body.act-on .hud * { pointer-events: none !important; }
       c.use(() => { wingCloth(16, -1, 2, 82, -2, (y) => 16 + 0.8 * Math.sin(y * 0.1)); wingCloth(68, 1, 2, 82, 86, (y) => 68 - 0.8 * Math.sin(y * 0.1 + 1)); });
       c.line(42, 32, 6, 32, 'rgba(242,238,236,0.45)', 1.1); c.line(6, 32, 11.5, 28.5, 'rgba(242,238,236,0.45)', 1.1); c.line(6, 32, 11.5, 35.5, 'rgba(242,238,236,0.45)', 1.1);
       c.line(80, 52, 44, 52, 'rgba(242,238,236,0.45)', 1.1); c.line(44, 52, 49.5, 48.5, 'rgba(242,238,236,0.45)', 1.1); c.line(44, 52, 49.5, 55.5, 'rgba(242,238,236,0.45)', 1.1);
-    }],
-    ['Open hand', 'catches her', (c) => {
-      c.line(30, 0, 30, 34, COL.thread, 1.4);
-      c.use(() => palmMark(30, 40, 30, 32, 1.2));
-      c.dot(30, 40, 3, COL.ink);
-      c.dash(72, 70, 38, 44, 'rgba(242,238,236,0.45)', 1.1); c.dot(74, 72, 3, COL.ink);
     }],
     ['Sandbag', 'gets lighter', (c) => {
       c.line(34, 0, 34, 22, COL.cable, 2);
@@ -8240,7 +7988,7 @@ body.act-on .hud * { pointer-events: none !important; }
         LEG_POSE.forEach((q, i) => { LX[i] = x + q[0]; LY[i] = y + q[1]; });
         const keep = ctx;
         ctx = g;
-        try { drawBody(LX, LY, 0.4, 1, false, false); } finally { ctx = keep; }
+        try { drawBody(LX, LY, 0.4, 1, false); } finally { ctx = keep; }
       },
       door(x, y, a) {
         const w = 22, h = 34, x0 = x - w / 2, top = y - h, r = w / 2;
@@ -8349,7 +8097,7 @@ body.act-on .hud * { pointer-events: none !important; }
     const out = [];
     LEVELS.forEach((lv, li) => {
       if (best[lv.id] == null) return;
-      lv.puppets.forEach((d, pi) => out.push({ li, pi, fresh: !seen[lv.id], fragile: !!d.fragile }));
+      lv.puppets.forEach((d, pi) => out.push({ li, pi, fresh: !seen[lv.id] }));
     });
     return out;
   }
@@ -8481,7 +8229,7 @@ body.act-on .hud * { pointer-events: none !important; }
       cy += Math.sin(t * 1.6 + c.ph) * 0.5;
     }
     for (let i = 0; i < 13; i++) { WX[i] = x + pose[i][0] * k; WY[i] = cy + pose[i][1] * k; }
-    drawBody(WX, WY, k, 1, false, c.fragile);
+    drawBody(WX, WY, k, 1, false);
   }
   // the door of the theatre they all came out of, standing with the nearest row at the start of the field
   function drawTheatreDoor(x, foot) {

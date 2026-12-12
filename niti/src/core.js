@@ -48,9 +48,6 @@
   ];
   const HANDS = [LH, RH];
   const SNAP_AFTER = 0.32; // a heavy puppet left on a single taut string tears it after this long
-  // a porcelain puppet breaks when she hits anything hard faster than this (px/s): a free fall of about her height and a
-  // half. A trampoline, a gold string and water give way under her
-  const BREAK_V = 560;
   // water: how strongly each joint floats (1: as heavy as the water it pushes aside), and how much a step in water slows
   // what is in it. A puppet floats upright, head and shoulders out: her chest floats, her legs sink a little
   const BUOY = [1, 3.4, 3.4, 0.95, 0.95, 0.9, 0.9, 0.9, 0.9, 0.5, 0.5, 0.5, 0.5];
@@ -105,7 +102,7 @@
   function makePuppet(d, id) {
     const s = d.scale || (d.heavy ? 1.22 : d.small ? 0.74 : 1);
     const p = {
-      id, s, heavy: !!d.heavy, small: !!d.small || s < 0.9, fragile: !!d.fragile, broken: false,
+      id, s, heavy: !!d.heavy, small: !!d.small || s < 0.9, 
       x: new Float64Array(NP), y: new Float64Array(NP), px: new Float64Array(NP), py: new Float64Array(NP),
       im: new Float64Array(NP), r: new Float64Array(NP),
       cn: new Uint8Array(NP), cnx: new Float64Array(NP), cny: new Float64Array(NP), cd: new Float64Array(NP),
@@ -349,19 +346,15 @@
       this.placeHarp(h);
       for (const k of h.segs) this.platforms[k].hv = [0, 0, 0, 0];
     }
-    // a circus hoop: { x, y, r, ang, to }: a ring standing across the stage, seen edge on (ang: the line between the two
-    // places its rim crosses the stage, 90 = upright). The rim is hard: two knobs that throw off whatever touches them. A
-    // puppet that flies through between them lights it, and it does what a plate does: to [gate, 's' latch, 'r' rig, 'f' fan]
+    // a circus hoop: { x, y, r, ang }: a ring standing across the stage, seen edge on (ang: the line between the two
+    // places its rim crosses the stage, 90 = upright). The rim is hard: two knobs that throw off whatever touches them. It
+    // moves nothing: it shows the way, and a puppet that flies through between its knobs lights it
     this.hoops = (level.hoops || []).map((d, i) => {
       const a = ((d.ang != null ? d.ang : 90) * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a), r = d.r || 30;
-      const h = { id: i, x: d.x, y: d.y, r, ux, uy, ax: d.x - ux * r, ay: d.y - uy * r, bx: d.x + ux * r, by: d.y + uy * r, done: false, doneT: -9, hitT: -9, rims: [], gates: [], rel: [], runs: [], fans: [], bags: [] };
+      const h = { id: i, x: d.x, y: d.y, r, ux, uy, ax: d.x - ux * r, ay: d.y - uy * r, bx: d.x + ux * r, by: d.y + uy * r, done: false, doneT: -9, hitT: -9, rims: [] };
       for (const e of [[h.ax, h.ay], [h.bx, h.by]]) {
         const pl = makePlatform([e[0] + uy * 0.8, e[1] - ux * 0.8, e[0] - uy * 0.8, e[1] + ux * 0.8], this.platforms.length);
         pl.rim = i; pl.r = 3.5; pl.mu = 0.35; this.platforms.push(pl); h.rims.push(pl.idx);
-      }
-      for (const tg of [].concat(d.to != null ? d.to : [])) {
-        if (typeof tg === 'number') { const g = this.platforms[tg]; if (g) { h.gates.push(g.idx); (g.hoops = g.hoops || []).push(i); } }
-        else if (tg[0] === 's') h.rel.push(+tg.slice(1)); else if (tg[0] === 'r') h.runs.push(+tg.slice(1)); else if (tg[0] === 'f') h.fans.push(+tg.slice(1)); else if (tg[0] === 'b') h.bags.push(+tg.slice(1));
       }
       return h;
     });
@@ -374,18 +367,15 @@
     // a rig wired to a plate waits; its clock starts when the plate goes down
     this.rigT0 = this.rigs.map(() => 0);
     for (const pl of this.platforms) for (const k of pl.runs) if (k < this.rigT0.length) this.rigT0[k] = Infinity;
-    for (const h of this.hoops) for (const k of h.runs) if (k < this.rigT0.length) this.rigT0[k] = Infinity;
     // ledges carried by rigs: a lift, a shuttle, a seat on a wheel
     this.movers = (level.movers || []).map((m) => {
       const pl = this.platforms[m.pl], r = this.rigs[m.rig];
       pl.mover = true; r.plat = true;
       return { pl: m.pl, rig: m.rig, ang: m.ang || 0, x1: pl.x1, y1: pl.y1, x2: pl.x2, y2: pl.y2, a0: rigAnchor(r, m, 0) };
     });
-    // blades cut any string that runs into them; on a rig they travel (a carriage) or turn (a wheel)
-    // on a weight: a knife sticking out of a swinging sandbag, pointing away from the string it hangs on
-    this.blades = (level.blades || []).map((b, i) => (Array.isArray(b) ? { id: i, x1: b[0], y1: b[1], x2: b[2], y2: b[3] }
-      : { id: i, rig: b.rig, w: b.w, side: b.side || 1, dx: b.dx || 0, dy: b.dy || 0, len: b.len || 26, ang: b.ang != null ? b.ang : 90, at: b.at || 0, r0: b.r0 || 0, ux: 0, uy: 1, x1: 0, y1: 0, x2: 0, y2: 0 }));
-    this.wBlades = this.blades.some((b) => b.w != null);
+    // blades: the two halves of a pair of shears (a 'snip' rig); shut, they cut any string that runs into them
+    this.blades = (level.blades || []).filter((b) => !Array.isArray(b) && b.rig != null && b.w == null)
+      .map((b, i) => ({ id: i, rig: b.rig, side: b.side || 1, len: b.len || 26, x1: 0, y1: 0, x2: 0, y2: 0, off: true }));
     // the puppeteer's own thread: it holds the hand (a rig); cut it and every string on that hand lets go at once
     this.master = level.master ? { rig: level.master.rig, alive: true, t: -9 } : null;
     this.hooks = (level.hooks || []).map((h, i) => {
@@ -406,7 +396,6 @@
     this.strings = [];
     for (const sd of level.strings) this.addStringDef(sd);
     for (const pl of this.platforms) for (const k of pl.rel) if (this.strings[k]) this.strings[k].latch = pl.idx;
-    for (const h of this.hoops) for (const k of h.rel) if (this.strings[k]) this.strings[k].latchHoop = h.id;
     // an open palm (puppet 'palm': 'lh' or 'rh'): a small white ring on her hand; a free puppet who flies past takes it,
     // and from then on the two hold hands
     this.palms = [];
@@ -428,7 +417,6 @@
       return { id: i, x: f.x, y: f.y, ux: Math.cos(a), uy: Math.sin(a), len: f.len || 240, w: f.w || 90, f: f.f || 900, on: true, onT: 0 };
     });
     for (const pl of this.platforms) for (const k of pl.fans || []) if (this.fans[k]) this.fans[k].on = false;
-    for (const h of this.hoops) for (const k of h.fans) if (this.fans[k]) this.fans[k].on = false;
     // a circus cannon: { x, y, ang, len, power, delay, aim: [from, to] }: a free puppet that drops into its muzzle is
     // loaded, and a moment later fired along the barrel; a white ring on the breech turns it (between from and to)
     this.cannons = (level.cannons || []).map((c, i) => ({ id: i, x: c.x, y: c.y, ang: c.ang, target: c.ang, len: c.len || 52, power: c.power || 720,
@@ -862,7 +850,7 @@
     // friction, impacts, trampolines
     for (const p of pups) {
       if (p.mode !== 'phys') continue;
-      let pad = null, padVin = 0, padX = 0, padY = 0, breakAt = -1;
+      let pad = null, padVin = 0, padX = 0, padY = 0;
       for (i = 0; i < NP; i++) {
         if (!p.cn[i]) continue;
         const nx = p.cnx[i], ny = p.cny[i];
@@ -898,11 +886,9 @@
             this.events.push({ type: 'impact', x: p.x[i], y: p.y[i], v: -vin / DT, id: p.id, pl: p.cpl[i] });
             if (pl && pl.harp != null) this.harps[pl.harp].hitT = this.t;
           }
-          if (p.fragile && -vin / DT > BREAK_V && this.n > 0 && !(pl && pl.harp != null) && breakAt < 0) breakAt = i;
         }
         p.px[i] = p.x[i] - vx; p.py[i] = p.y[i] - vy;
       }
-      if (breakAt >= 0) { this.shatter(p, breakAt); continue; }
       // a trampoline throws the whole body, not just the limb that touched it
       if (pad && this.t - (p.padT || -9) > 0.15) {
         const vn0 = p.vcx * pad.nx + p.vcy * pad.ny;
@@ -1352,15 +1338,6 @@
     this.chains = this.chains.filter((c) => c.alpha > 0 && c.y[0] < this.H + 400);
   };
 
-  // a porcelain puppet hit too hard: she breaks; whatever held her lets go, and the scene is lost
-  World.prototype.shatter = function (p, i) {
-    let vx = 0, vy = 0;
-    for (let k = 0; k < NP; k++) { vx += p.x[k] - p.px[k]; vy += p.y[k] - p.py[k]; }
-    for (const s of this.strings) if (s.alive && this.touches(s, p.id)) this.cutString(s.id, 0.5, 'release');
-    p.mode = 'lost'; p.broken = true;
-    this.events.push({ type: 'shatter', id: p.id, x: p.x[i], y: p.y[i], vx: vx / NP / DT, vy: vy / NP / DT });
-    if (this.status === 'play') { this.status = 'lost'; this.events.push({ type: 'lost', id: p.id, broken: true }); }
-  };
   World.prototype.taut = function (s) {
     if (s.kind === 'pulley') {
       return Math.hypot(this.ex(s.A) - s.K.x, this.ey(s.A) - s.K.y) + s.span + Math.hypot(this.ex(s.B) - s.K2.x, this.ey(s.B) - s.K2.y) >= s.len - 0.8;
@@ -1379,9 +1356,8 @@
     for (const g of this.platforms) {
       if (!g.gate) continue;
       let on = false;
-      const hs = g.hoops || [];
-      if (g.and) { on = g.plates.length + hs.length > 0; for (const k of g.plates) if (!this.platforms[k].pressed) on = false; for (const k of hs) if (!this.hoops[k].done) on = false; }
-      else { for (const k of g.plates) if (this.platforms[k].pressed) on = true; for (const k of hs) if (this.hoops[k].done) on = true; }
+      if (g.and) { on = g.plates.length > 0; for (const k of g.plates) if (!this.platforms[k].pressed) on = false; }
+      else for (const k of g.plates) if (this.platforms[k].pressed) on = true;
       const off = g.inv ? !on : on;
       if (off !== g.off) {
         g.off = off; g.openT = this.t;
@@ -1599,13 +1575,6 @@
       }
       let entered = null;
       for (const d of this.doors) if (!this.platforms[d.plat].off && Math.abs(cx - d.x) < d.w / 2 + 4 && cy > d.y - d.h - 6 && cy < d.y + 6 && !(this.pools.length && this.flooded(d))) { entered = d; break; }
-      // porcelain dropping too fast does not get through the door: she meets its threshold (sliding in along the
-      // ledge is fine: only a blow across a surface breaks her)
-      if (entered && p.fragile) {
-        let vy = 0;
-        for (const k of [LS, RS, LP, RP]) vy += p.y[k] - p.py[k];
-        if (vy / 4 / DT > BREAK_V) entered = null;
-      }
       if (entered) { this.beginSave(p, entered.x, entered); continue; }
       let vs = 0;
       for (let i = 0; i < NP; i++) vs += Math.abs(p.x[i] - p.px[i]) + Math.abs(p.y[i] - p.py[i]);
@@ -1861,38 +1830,12 @@
   };
   World.prototype.placeBlades = function (t) {
     for (const b of this.blades) {
-      if (b.w != null) {
-        const wt = this.weights[b.w];
-        if (!wt || wt.gone) { b.x1 = b.x2 = -9999; b.y1 = b.y2 = -9999; continue; }
-        // along the string it hangs on (kept when the string is gone)
-        for (const s of this.strings) {
-          if (!s.alive || s.kind !== 'fix' || s.B.t !== 'w' || s.B.id !== b.w) continue;
-          const dx = wt.x - s.A.x, dy = wt.y - s.A.y, d = Math.hypot(dx, dy);
-          if (d > 1) { b.ux = dx / d; b.uy = dy / d; }
-          break;
-        }
-        const c = Math.cos((b.ang || 0) * Math.PI / 180), sn = Math.sin((b.ang || 0) * Math.PI / 180);
-        const ux = b.ux * c - b.uy * sn, uy = b.ux * sn + b.uy * c;
-        b.x1 = wt.x + ux * (wt.r + 1); b.y1 = wt.y + uy * (wt.r + 1); b.x2 = b.x1 + ux * b.len; b.y2 = b.y1 + uy * b.len;
-        continue;
-      }
-      if (b.rig == null) continue;
-      const rig = this.rigs[b.rig], p = rigPos(rig, this.rigT(b.rig, t));
-      if (rig.t === 'snip') {
-        // open scissors only show where the cut will be; they bite when they shut
-        const a = ((rig.ang || 0) * Math.PI) / 180 + b.side * p[2];
-        b.x1 = rig.cx; b.y1 = rig.cy; b.x2 = rig.cx + Math.cos(a) * b.len; b.y2 = rig.cy + Math.sin(a) * b.len;
-        b.off = p[2] > 0.02;
-        continue;
-      }
-      if (rig.t === 'wheel') {
-        const a = p[2] + (b.at * Math.PI) / 180;
-        b.x1 = rig.cx + Math.cos(a) * b.r0; b.y1 = rig.cy + Math.sin(a) * b.r0;
-        b.x2 = rig.cx + Math.cos(a) * (b.r0 + b.len); b.y2 = rig.cy + Math.sin(a) * (b.r0 + b.len);
-      } else {
-        const a = (b.ang * Math.PI) / 180;
-        b.x1 = p[0] + b.dx; b.y1 = p[1] + b.dy; b.x2 = b.x1 + Math.cos(a) * b.len; b.y2 = b.y1 + Math.sin(a) * b.len;
-      }
+      const rig = this.rigs[b.rig];
+      if (!rig || rig.t !== 'snip') { b.off = true; continue; }
+      // open scissors only show where the cut will be; they bite when they shut
+      const p = rigPos(rig, this.rigT(b.rig, t)), a = ((rig.ang || 0) * Math.PI) / 180 + b.side * p[2];
+      b.x1 = rig.cx; b.y1 = rig.cy; b.x2 = rig.cx + Math.cos(a) * b.len; b.y2 = rig.cy + Math.sin(a) * b.len;
+      b.off = p[2] > 0.02;
     }
   };
   World.prototype.moveRigs = function (t) {
@@ -2183,15 +2126,10 @@
     }
   };
 
-  // a hoop flown through: it lights, and opens or starts what it is wired to
+  // a hoop flown through: it lights up and stays lit
   World.prototype.hoopDone = function (h, p) {
     h.done = true; h.doneT = this.t;
     this.events.push({ type: 'hoop', id: h.id, x: h.x, y: h.y, pid: p ? p.id : -1 });
-    for (const k of h.runs) if (this.rigT0[k] === Infinity) { this.rigT0[k] = this.t; this.events.push({ type: 'start', rig: k }); }
-    for (const k of h.fans) { const fn = this.fans[k]; if (fn && !fn.on) { fn.on = true; fn.onT = this.t; this.events.push({ type: 'fan', id: k, x: fn.x, y: fn.y }); } }
-    for (const k of h.rel) this.cutString(k, 0.02, 'release');
-    for (const k of h.bags) this.openBag(k);
-    if (h.gates.length) this.updateGates();
   };
   // a sandbag's hole opens: the sand starts to run
   World.prototype.openBag = function (k) {
@@ -2253,7 +2191,6 @@
     this.physics(0.9993);
     if (this.beamHooks) this.moveBeamHooks();
     if (this.cannons.length) this.moveCannons();
-    if (this.wBlades) this.placeBlades(this.t + DT);
     this.t += DT; this.n++;
     if (this.pools.length) this.splashes();
     if (this.status !== 'lost') this.checks();
@@ -2289,7 +2226,7 @@
   }
 
   return {
-    W, H, BAR_Y, DT, PLAT_R, LIP, BREAK_V, World, simulate, PART, sagPath, rigPos, rigAnchor, yankCable, yankSleeve, aimHandle, aimFromPointer, harpPts, plateSink,
+    W, H, BAR_Y, DT, PLAT_R, LIP, World, simulate, PART, sagPath, rigPos, rigAnchor, yankCable, yankSleeve, aimHandle, aimFromPointer, harpPts, plateSink,
     poses: { REST, STAND, JOY }, mixPose, walkPose,
     idx: { HEAD, LS, RS, LP, RP, LE, LH, RE, RH, LK, LF, RK, RF, NP },
   };
