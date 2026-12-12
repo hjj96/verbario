@@ -1,0 +1,3 @@
+// each action's outcome at 0.01 s steps around its moment (others fixed): # all sparks, + win, . loss
+const F=require("../fix/fixlib.js"); const lv=JSON.parse(require("fs").readFileSync(process.argv[2],"utf8")); const s=lv.solution; const R=+(process.argv[3]||0.4);
+for (let k=0;k<s.length;k++){ let line=""; const t0=s[k][0]; for (let t=t0-R;t<=t0+R+0.001;t+=0.01){ if(t<=0.02){line+=" ";continue;} const S=F.clone(s); S[k][0]=+t.toFixed(2); const r=F.trun(lv,S,lv.size?18:12); line+= r.all?"#":r.safe?"+":"."; } console.log("k"+k, String(t0).padEnd(5), line.slice(0,Math.round(R*100))+"|"+line.slice(Math.round(R*100))); }
