@@ -48,6 +48,9 @@
   ];
   const HANDS = [LH, RH];
   const SNAP_AFTER = 0.32; // a heavy puppet left on a single taut string tears it after this long
+  // a glass puppet breaks when she hits anything hard faster than this (px/s): a free fall of about her height and a
+  // half. A trampoline, a gold string and water give way under her
+  const BREAK_V = 560;
   // water: how strongly each joint floats (1: as heavy as the water it pushes aside), and how much a step in water slows
   // what is in it. A puppet floats upright, head and shoulders out: her chest floats, her legs sink a little
   const BUOY = [1, 3.4, 3.4, 0.95, 0.95, 0.9, 0.9, 0.9, 0.9, 0.5, 0.5, 0.5, 0.5];
@@ -88,7 +91,7 @@
   function makePuppet(d, id) {
     const s = d.scale || (d.heavy ? 1.22 : d.small ? 0.74 : 1);
     const p = {
-      id, s, heavy: !!d.heavy, small: !!d.small || s < 0.9, 
+      id, s, heavy: !!d.heavy, small: !!d.small || s < 0.9, glass: !!d.glass, broken: false,
       x: new Float64Array(NP), y: new Float64Array(NP), px: new Float64Array(NP), py: new Float64Array(NP),
       im: new Float64Array(NP), r: new Float64Array(NP),
       cn: new Uint8Array(NP), cnx: new Float64Array(NP), cny: new Float64Array(NP), cd: new Float64Array(NP),
@@ -793,7 +796,7 @@
     // friction, impacts, trampolines
     for (const p of pups) {
       if (p.mode !== 'phys') continue;
-      let pad = null, padVin = 0, padX = 0, padY = 0;
+      let pad = null, padVin = 0, padX = 0, padY = 0, breakAt = -1;
       for (i = 0; i < NP; i++) {
         if (!p.cn[i]) continue;
         const nx = p.cnx[i], ny = p.cny[i];
@@ -829,9 +832,11 @@
             this.events.push({ type: 'impact', x: p.x[i], y: p.y[i], v: -vin / DT, id: p.id, pl: p.cpl[i] });
             if (pl && pl.harp != null) this.harps[pl.harp].hitT = this.t;
           }
+          if (p.glass && -vin / DT > BREAK_V && this.n > 0 && !(pl && pl.harp != null) && breakAt < 0) breakAt = i;
         }
         p.px[i] = p.x[i] - vx; p.py[i] = p.y[i] - vy;
       }
+      if (breakAt >= 0) { this.shatter(p, breakAt); continue; }
       // a trampoline throws the whole body, not just the limb that touched it
       if (pad && this.t - (p.padT || -9) > 0.15) {
         const vn0 = p.vcx * pad.nx + p.vcy * pad.ny;
@@ -1507,6 +1512,13 @@
       }
       let entered = null;
       for (const d of this.doors) if (!this.platforms[d.plat].off && Math.abs(cx - d.x) < d.w / 2 + 4 && cy > d.y - d.h - 6 && cy < d.y + 6 && !(this.pools.length && this.flooded(d))) { entered = d; break; }
+      // glass dropping too fast does not get through the door: she meets its threshold (sliding in along the ledge is
+      // fine: only a blow across a surface breaks her)
+      if (entered && p.glass) {
+        let vy = 0;
+        for (const k of [LS, RS, LP, RP]) vy += p.y[k] - p.py[k];
+        if (vy / 4 / DT > BREAK_V) entered = null;
+      }
       if (entered) { this.beginSave(p, entered.x, entered); continue; }
       let vs = 0;
       for (let i = 0; i < NP; i++) vs += Math.abs(p.x[i] - p.px[i]) + Math.abs(p.y[i] - p.py[i]);
@@ -1997,6 +2009,15 @@
     return true;
   };
 
+  // a glass puppet hit too hard: she breaks; whatever held her lets go, and the scene is lost
+  World.prototype.shatter = function (p, i) {
+    let vx = 0, vy = 0;
+    for (let k = 0; k < NP; k++) { vx += p.x[k] - p.px[k]; vy += p.y[k] - p.py[k]; }
+    for (const s of this.strings) if (s.alive && this.touches(s, p.id)) this.cutString(s.id, 0.5, 'release');
+    p.mode = 'lost'; p.broken = true;
+    this.events.push({ type: 'shatter', id: p.id, x: p.x[i], y: p.y[i], vx: vx / NP / DT, vy: vy / NP / DT });
+    if (this.status === 'play') { this.status = 'lost'; this.events.push({ type: 'lost', id: p.id, broken: true }); }
+  };
   // a hoop flown through: it lights up and stays lit
   World.prototype.hoopDone = function (h, p) {
     h.done = true; h.doneT = this.t;
@@ -2097,7 +2118,7 @@
   }
 
   return {
-    W, H, BAR_Y, DT, PLAT_R, LIP, World, simulate, PART, sagPath, rigPos, rigAnchor, yankCable, yankSleeve, aimHandle, aimFromPointer, harpPts, plateSink,
+    W, H, BAR_Y, DT, PLAT_R, LIP, BREAK_V, World, simulate, PART, sagPath, rigPos, rigAnchor, yankCable, yankSleeve, aimHandle, aimFromPointer, harpPts, plateSink,
     poses: { REST, STAND, JOY }, mixPose, walkPose,
     idx: { HEAD, LS, RS, LP, RP, LE, LH, RE, RH, LK, LF, RK, RF, NP },
   };

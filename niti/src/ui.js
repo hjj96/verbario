@@ -304,6 +304,30 @@
       },
       boing(x) { tone(150, 0, 0.42, 'sine', 0.32, 360, x, 0.18); tone(300, 0.01, 0.2, 'triangle', 0.05, 520, x, 0.18); },
       tink(x) { tone(1760, 0, 0.3, 'triangle', 0.08, null, x, 0.3); tone(2637, 0.012, 0.22, 'sine', 0.05, null, x, 0.3); },
+      // glass breaking: a sharp crack, two bigger pieces that ring long and high, then a spill of small ones tinkling down
+      shatter(x) {
+        if (!ac || !noise) return;
+        const t = ac.currentTime;
+        const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+        src.buffer = noise; f.type = 'highpass'; f.frequency.value = 3000;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.26, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+        src.connect(f); f.connect(g); out(g, x, 0.35); src.start(t); src.stop(t + 0.11);
+        // a piece of glass rings clear, with an unharmonic overtone
+        const ring = (fr, at, vol, dur, px) => { tone(fr, at, dur, 'sine', vol, null, px, 0.45); tone(fr * 2.76, at, dur * 0.4, 'sine', vol * 0.4, null, px, 0.45); };
+        ring(2300 + Math.random() * 400, 0.003, 0.07, 0.42, x - 12);
+        ring(3200 + Math.random() * 500, 0.02, 0.05, 0.34, x + 14);
+        let at = 0.05;
+        for (let k = 0; k < 12; k++) {
+          ring(3400 + Math.random() * 3000, at, 0.03 * (1 - k / 14), 0.06 + Math.random() * 0.09, x + (Math.random() - 0.5) * 90);
+          at += 0.016 + Math.random() * 0.028 * (1 + k * 0.3);
+        }
+      },
+      // a glass puppet knocked hard, but not hard enough to break her: a clear ring, a warning
+      clink(x, k) {
+        k = clamp(k, 0.3, 1);
+        tone(2489 + Math.random() * 120, 0, 0.34, 'sine', 0.07 * k, null, x, 0.4);
+        tone(6870, 0.004, 0.12, 'sine', 0.028 * k, null, x, 0.4);
+      },
       // a gold string clicking into a mark
       tick(x) { tone(2200, 0, 0.035, 'square', 0.025, null, x, 0.08); tone(1100, 0, 0.05, 'sine', 0.04, null, x, 0.08); },
       save() { [392, 493.88, 587.33].forEach((f, i) => tone(f, i * 0.09, 1.2, 'triangle', 0.08, null, null, 0.4)); },
@@ -617,7 +641,8 @@
     for (let k = 0; k < n; k++) {
       const p = w.puppets[k];
       for (let i = 0; i < 13; i++) { pos[k * 26 + i * 2] = p.x[i]; pos[k * 26 + i * 2 + 1] = p.y[i]; }
-      meta[k * 2] = p.alpha; meta[k * 2 + 1] = MODE[p.mode] || 0;
+      // a broken puppet is gone from the stage: the way back finds her whole again from the moment before
+      meta[k * 2] = p.alpha; meta[k * 2 + 1] = p.broken ? 2 : MODE[p.mode] || 0;
     }
     const alive = new Uint8Array(w.strings.length);
     for (let i = 0; i < w.strings.length; i++) alive[i] = w.strings[i].alive ? 1 : 0;
@@ -817,6 +842,7 @@
     const T = rec.frames[rec.frames.length - 1].t;
     const dur = clamp(0.35 + T * 0.1, 0.55, 1.2);
     rewind = { frames: rec.frames, u: 0, dur, k: rec.frames.length - 1, alive: rec.frames[rec.frames.length - 1].alive };
+    for (const f of fx) if (f.kind === 'shard') { f.bx = f.x; f.by = f.y; f.brot = f.rot; f.life = f.max = 99; }
     state = 'rewind';
     $('result').hidden = true;
     liftTo = 0;
@@ -1106,6 +1132,8 @@
           // landing on a gold string: it gives and sings instead of thudding
           if (hp && hp.kind !== 'ledge') { Sound.pluckHz(harpHz(hp) / 2, ev.x, 0.32); if (ev.v > 650) buzz(8); break; }
           Sound.thud(ev.v, ev.x);
+          // glass rings when she is knocked hard but holds: one more like that and she breaks
+          if (ev.id != null && world.puppets[ev.id] && world.puppets[ev.id].glass && ev.v < C.BREAK_V) Sound.clink(ev.x, ev.v / C.BREAK_V);
           if (ev.weight != null) { kick(ev); squash.set(ev.weight, { t: clock, k: clamp(ev.v / 2200, 0.08, 0.26) }); } else dust(ev.x, ev.y, ev.v);
           if (ev.v > 650) buzz(12);
           break;
@@ -1294,9 +1322,15 @@
         case 'stuck':
           $('btn-restart').classList.add('nudge');
           break;
+        case 'shatter':
+          shards(ev);
+          Sound.shatter(ev.x);
+          buzz([16, 40, 8]);
+          break;
         case 'lost':
-          state = 'lost'; lostTimer = 0.6;
-          Sound.fail(); toast('The puppet fell');
+          // glass: a moment longer, to see the pieces settle
+          state = 'lost'; lostTimer = ev.broken ? 1.1 : 0.6;
+          Sound.fail(); toast(ev.broken ? 'The puppet shattered' : 'The puppet fell');
           fail();
           break;
         case 'won':
@@ -1338,7 +1372,7 @@
       fx.push({ kind: 'dot', x, y: y + 3, vx: dir * (30 + Math.random() * 70), vy: -(15 + Math.random() * 40), life: 0.5, max: 0.5, size: 1.2 + Math.random(), color: COL.limb, grav: 160 });
     }
   }
-  // the top of the ledge under (x, y): where the sand running out of a bag lands
+  // the top of the ledge under (x, y): where the sand running out of a bag lands, where a sliver of glass comes to rest
   function ledgeBelow(x, y) {
     let best = null;
     for (const pl of world.platforms) {
@@ -1349,12 +1383,52 @@
     }
     return best;
   }
+  const onLedge = (f) => { const pl = f.floor.pl; return f.x >= Math.min(pl.x1, pl.x2) && f.x <= Math.max(pl.x1, pl.x2); };
+  // glass flies apart: slivers from all over her body spin, fall, skip on the ledge and lie there
+  function shards(ev) {
+    const p = world.puppets[ev.id];
+    if (!p) return;
+    const n = reduced ? 14 : 34;
+    for (let k = 0; k < n; k++) {
+      const j = k % 13, x = p.x[j] + (Math.random() - 0.5) * 7, y = p.y[j] + (Math.random() - 0.5) * 7;
+      const a = -Math.PI * (0.08 + 0.84 * Math.random()), v = 60 + Math.random() * 190, life = 1.6 + Math.random() * 0.9;
+      const big = j === I.HEAD || j === I.LS || j === I.RS || j === I.LP || j === I.RP;
+      fx.push({ kind: 'shard', x, y, ox: x, oy: y, t0: world.t, vx: ev.vx * 0.15 + Math.cos(a) * v, vy: Math.sin(a) * v, life, max: life, size: (big ? 2 : 1.4) + Math.random() * 2.6, rot: Math.random() * PI2, spin: (Math.random() - 0.5) * 22, floor: ledgeBelow(x, y), form: Math.random() });
+    }
+    fx.push({ kind: 'ring', x: ev.x, y: ev.y, life: 0.28, max: 0.28, r0: 4, r1: 18, color: COL.ink });
+  }
+  function stepShard(f, dt) {
+    if (f.floor && !onLedge(f)) { f.floor = ledgeBelow(f.x, f.y); f.rest = false; }
+    else if (!f.floor && !f.rest) f.floor = ledgeBelow(f.x, f.y);
+    const fl = f.floor, lift = f.size * 0.3;
+    if (f.rest) {
+      // lying on the ledge, sliding to a stop along it
+      f.vx *= Math.exp(-dt * 9); f.x += f.vx * dt;
+      if (fl) f.y = fl.pl.y1 + ((f.x - fl.pl.x1) / fl.pl.dx) * fl.pl.dy - fl.pl.r - lift;
+      return;
+    }
+    f.vy += 1150 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.spin * dt;
+    if (!fl) return;
+    const top = fl.pl.y1 + ((f.x - fl.pl.x1) / fl.pl.dx) * fl.pl.dy - fl.pl.r - lift;
+    if (f.y >= top) {
+      f.y = top;
+      if (f.vy < 90) { f.rest = true; f.vy = 0; f.spin = 0; } else { f.vy *= -0.32; f.vx *= 0.6; f.spin *= -0.5; }
+    }
+  }
+  // on the way back the slivers fly up to where they broke off, and at the moment of the fall she is whole again
+  function backShard(f) {
+    const fr = rewind.frames, ft = fr[rewind.k].t, T = fr[fr.length - 1].t;
+    if (ft < f.t0) { f.life = 0; return; }
+    const u = clamp((ft - f.t0) / Math.max(0.05, T - f.t0), 0, 1), e = u * u * (3 - 2 * u);
+    f.x = f.ox + (f.bx - f.ox) * e; f.y = f.oy + (f.by - f.oy) * e; f.rot = f.brot * e;
+  }
   function updateFx(dt) {
     for (let i = fx.length - 1; i >= 0; i--) {
       const f = fx[i];
       f.life -= dt;
       if (f.life <= 0) { fx.splice(i, 1); continue; }
-      if (f.kind === 'dot' || f.kind === 'mote') {
+      if (f.kind === 'shard') { if (rewind && f.bx != null) backShard(f); else stepShard(f, dt); }
+      else if (f.kind === 'dot' || f.kind === 'mote') {
         f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.grav || 0) * dt;
         f.vx *= 0.97; if (!f.grav) f.vy *= 0.97;
       } else if (f.kind === 'bubble') {
@@ -3231,7 +3305,7 @@
   const PX = new Float64Array(13), PY = new Float64Array(13);
   function drawPuppet(p, t) {
     if (p.mode === 'gone' || p.mode === 'cannon' || p.alpha <= 0) return;
-    if (p.mode === 'lost' && p.y[I.HEAD] > H + 200) return;
+    if (p.broken || (p.mode === 'lost' && p.y[I.HEAD] > H + 200)) return;
     const s = p.s;
     let still = 0;
     if (p.mode === 'phys' && !reduced) {
@@ -3253,7 +3327,7 @@
       const f = cameo.fear;
       for (let i = 0; i < 13; i++) { PX[i] += Math.sin(t * 53 + i * 1.9 + p.id * 3.1) * 0.75 * f; PY[i] += Math.cos(t * 47 + i * 2.3 + p.id) * 0.5 * f; }
     }
-    drawBody(PX, PY, s, clamp(p.alpha, 0, 1), false, pupMotion(p, p.x, p.y, t));
+    drawBody(PX, PY, s, clamp(p.alpha, 0, 1), false, pupMotion(p, p.x, p.y, t), p.glass);
   }
 
   // ---------- a puppet: made in the same light as the glove ----------
@@ -3479,13 +3553,10 @@
     ctx.beginPath(); for (const q of from) pupShape(q, ox, oy, k); ctx.fill();
     ctx.restore();
   }
-  // mo: how she goes (pupMotion), or nothing for a puppet that is not moving on the stage
-  function pupDraw(X, Y, s, mo) {
-    if (pupLite) { pupLiteDraw(X, Y, s); return; }
-    const T = mo ? mo.T : 0, P = pupParts(X, Y, s, T), small = s * sc < 0.42;
-    // a near limb that goes across her torso comes out in front of it once she is far enough round, and goes back
-    // behind once she has come back round or it no longer crosses her; the change is quick, so that a limb is not seen
-    // through for long
+  // a near limb that goes across her torso comes out in front of it once she is far enough round, and goes back
+  // behind once she has come back round or it no longer crosses her; the change is quick, so that a limb is not seen
+  // through for long. Her limbs as [near, far]
+  function pupOrder(P, mo) {
     const near = [], far = [];
     P.limbs.forEach((l, k) => {
       if (mo) {
@@ -3496,6 +3567,13 @@
       } else l.w = 0;
       (l.w > 0.004 ? near : far).push(l);
     });
+    return [near, far];
+  }
+  // mo: how she goes (pupMotion), or nothing for a puppet that is not moving on the stage
+  function pupDraw(X, Y, s, mo) {
+    if (pupLite) { pupLiteDraw(X, Y, s); return; }
+    const T = mo ? mo.T : 0, P = pupParts(X, Y, s, T), small = s * sc < 0.42;
+    const [near, far] = pupOrder(P, mo);
     for (const l of far) pupLimb(l, !small);
     // while a near limb is still coming round, it is drawn behind her too, and shows in front only as much as it has come
     for (const l of near) if (l.w < 0.996) pupLimb(l, !small);
@@ -3541,7 +3619,7 @@
   // a puppet that is fading is drawn whole on a layer of her own and laid down faint, so that her parts do not show through
   // one another
   const pupCv = document.createElement('canvas'), pupCtx = pupCv.getContext('2d');
-  function pupFaint(X, Y, s, alpha, mo) {
+  function pupFaint(X, Y, s, alpha, mo, glass) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let i = 0; i < 13; i++) { x0 = Math.min(x0, X[i]); x1 = Math.max(x1, X[i]); y0 = Math.min(y0, Y[i]); y1 = Math.max(y1, Y[i]); }
     const pad = 13 * s, M = ctx.getTransform();
@@ -3559,17 +3637,82 @@
     pupCtx.setTransform(M.a, M.b, M.c, M.d, M.e - bx, M.f - by);
     const keep = ctx;
     ctx = pupCtx;
-    try { pupDraw(X, Y, s, mo); } finally { ctx = keep; }
+    try { if (glass) glassDraw(X, Y, s, mo); else pupDraw(X, Y, s, mo); } finally { ctx = keep; }
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = alpha;
     ctx.drawImage(pupCv, 0, 0, w, h, bx, by, w, h);
     ctx.restore();
   }
-  // one puppet from position arrays; a ghost is the same outline, flat and faint
-  function drawBody(X, Y, s, alpha, flat, mo) {
+  // ---------- a glass puppet ----------
+  // She is the same puppet blown in clear glass, and she breaks as glass does. What is behind her shows through her, so
+  // she is drawn as glass is seen: a breath of cool tint over each part; its wall, seen edge on all round it, a bright
+  // line, wider on the side towards the lamp, with a hair of dark outside it, as the rim of a glass has against a bright
+  // window (on the dark cloth it is lost; before a lit door it keeps her shape); the lamp itself as a flat streak on
+  // that side; and the light that goes through her gathered in a crescent inside her far side. Her joints, hands and
+  // feet are beads of frosted glass, so that her shape reads at a glance. Her torso and her head are thick glass: what is
+  // behind them is bent out of sight, as it is behind the torso and the head of the other puppets. All in flat tones
+  // with clean edges, as the other puppets are
+  const GLASS = {
+    tint: 'rgba(200,224,236,0.1)', edge: 'rgba(8,12,16,0.5)', wall: 'rgba(234,244,250,0.66)', caustic: 'rgba(228,242,248,0.3)', hi: 'rgba(255,255,255,0.92)',
+    bead: ['rgba(178,198,210,0.94)', 'rgba(236,244,248,0.97)'], shard: 'rgba(210,230,240,0.42)', glint: [244, 250, 253],
+  };
+  // a ring between q shrunk by k0 and q shrunk by k1 and moved by (mx, my)
+  function glassRing(q, k0, k1, mx, my) { ctx.beginPath(); pupShape(q, 0, 0, k0); pupShape(q, mx, my, k1); ctx.fill('evenodd'); }
+  // what of q shrunk by k is not under the same moved by (mx, my): a crescent inside it
+  function glassCrescent(q, k, mx, my) {
+    ctx.save(); ctx.beginPath(); pupShape(q, 0, 0, k); ctx.clip();
+    ctx.beginPath(); ctx.rect(-1e4, -1e4, 2e4, 2e4); pupShape(q, mx, my, k); ctx.fill('evenodd');
+    ctx.restore();
+  }
+  // the lamp in a part: a flat streak along the lit side of a long one, a small oval on the lit side of a round one
+  function glassStreak(q, r, d, round) {
+    ctx.beginPath();
+    if (q.c) {
+      const c = q.c, u0 = round ? 0.08 : 0.14, u1 = round ? 0.5 : 0.62, o = r * (round ? 0.52 : 0.46), w = r * (round ? 0.12 : 0.16);
+      const x = (u) => c[0] + (c[2] - c[0]) * u + d[0] * o, y = (u) => c[1] + (c[3] - c[1]) * u + d[1] * o;
+      pupShape({ c: [x(u0), y(u0), x(u1), y(u1), w, w * 0.7] }, 0, 0, 0);
+    } else {
+      const e = q.e, R = Math.min(e[2], e[3]), x = e[0] + d[0] * R * 0.5, y = e[1] + d[1] * R * 0.5, a = Math.atan2(d[1], d[0]) + Math.PI / 2;
+      ctx.moveTo(x + Math.cos(a) * R * 0.28, y + Math.sin(a) * R * 0.28); ctx.ellipse(x, y, R * 0.28, R * 0.13, a, 0, PI2);
+    }
+    ctx.fill();
+  }
+  // a bead of frosted glass: the hair of dark round it, its shade tone, then its lit side
+  function glassBead(q, s) {
+    const r = pupR(q), d = pupLit(q), e = 0.32 * s, m = r * 0.26;
+    ctx.fillStyle = GLASS.edge; ctx.beginPath(); pupShape(q, 0, 0, 0); ctx.fill();
+    ctx.fillStyle = GLASS.bead[0]; ctx.beginPath(); pupShape(q, 0, 0, e); ctx.fill();
+    ctx.fillStyle = GLASS.bead[1]; ctx.beginPath(); pupShape(q, d[0] * m, d[1] * m, e + m); ctx.fill();
+  }
+  // one part of her in glass; round: her torso or her head
+  function glassPart(q, s, small, round) {
+    const r = pupR(q), d = pupLit(q), e = 0.32 * s, w = (round ? 0.7 : 0.5) * s, m = (round ? 0.36 : 0.26) * s;
+    ctx.fillStyle = GLASS.tint; ctx.beginPath(); pupShape(q, 0, 0, 0); ctx.fill();
+    if (!small) { ctx.fillStyle = GLASS.caustic; glassCrescent(q, e + w + 0.3 * s, d[0] * r * 0.32, d[1] * r * 0.32); }
+    ctx.fillStyle = GLASS.edge; glassRing(q, 0, e, 0, 0);
+    ctx.fillStyle = GLASS.wall; glassRing(q, e, e + w, -d[0] * m, -d[1] * m);
+    if (!small) { ctx.fillStyle = GLASS.hi; glassStreak(q, r, d, round); }
+  }
+  function glassDraw(X, Y, s, mo) {
+    const T = mo ? mo.T : 0, P = pupParts(X, Y, s, T), small = s * sc < 0.42;
+    const [near, far] = pupOrder(P, mo);
+    const limb = (l) => { glassPart(l.up, s, small); glassPart(l.low, s, small); glassBead(l.end, s); glassBead(l.ball, s); };
+    const outside = (q) => { ctx.beginPath(); ctx.rect(-1e4, -1e4, 2e4, 2e4); pupShape(q, 0, 0, 0); ctx.clip('evenodd'); };
+    ctx.save(); outside(P.head); outside(P.torso);
+    for (const l of far) limb(l);
+    for (const l of near) if (l.w < 0.996) limb(l);
+    ctx.restore();
+    ctx.save(); outside(P.head);
+    glassPart(P.torso, s, small, true);
+    for (const l of near) { ctx.globalAlpha = l.w; limb(l); }
+    ctx.restore();
+    glassPart(P.head, s, small, true);
+  }
+  // one puppet from position arrays; a ghost is the same outline, flat and faint; glass: a puppet of glass
+  function drawBody(X, Y, s, alpha, flat, mo, glass) {
     if (alpha <= 0.003) return;
     if (flat) { ctx.globalAlpha = alpha; ctx.fillStyle = COL.ink; pupOutline(X, Y, s); ctx.globalAlpha = 1; return; }
-    if (alpha < 0.995) { pupFaint(X, Y, s, alpha, mo); return; }
-    pupDraw(X, Y, s, mo);
+    if (alpha < 0.995) { pupFaint(X, Y, s, alpha, mo, glass); return; }
+    if (glass) glassDraw(X, Y, s, mo); else pupDraw(X, Y, s, mo);
   }
   // the same curve the core draws for a string, but from recorded positions
   function pathFrom(ax, ay, bx, by, len) {
@@ -3635,7 +3778,7 @@
         fromSnap(fb, k); drawBody(GX, GY, s, 0.1 * (back === 4 ? 2 : 1) * fb.meta[k * 2], true);
       }
       if (f.meta[k * 2 + 1] === 2 || f.meta[k * 2 + 1] === 4) continue;
-      fromSnap(f, k); drawBody(GX, GY, s, clamp(f.meta[k * 2], 0, 1), false, pupMotion(world.puppets[k], GX, GY, t));
+      fromSnap(f, k); drawBody(GX, GY, s, clamp(f.meta[k * 2], 0, 1), false, pupMotion(world.puppets[k], GX, GY, t), world.puppets[k].glass);
     }
     if (world.hoops.length) drawHoops(f.t, true, f.ho, false);
     if (world.palms.length) drawPalms(f);
@@ -3714,6 +3857,16 @@
       } else if (f.kind === 'bubble') {
         ctx.globalAlpha = Math.min(1, a * 1.6) * 0.7; ctx.strokeStyle = f.color; ctx.lineWidth = 0.9;
         ctx.beginPath(); ctx.arc(f.x, f.y, f.size, 0, PI2); ctx.stroke();
+      } else if (f.kind === 'shard') {
+        // a sliver of glass: an uneven thin triangle, turned as it spins, pale and see-through, with one bright edge that
+        // catches the lamp as it turns
+        const s = f.size, c = Math.cos(f.rot), n = Math.sin(f.rot), q = 0.3 + f.form * 0.4;
+        const P = (x, y) => [f.x + x * c - y * n, f.y + x * n + y * c];
+        const a1 = P(s, 0), a2 = P(-0.6 * s, q * s), a3 = P(-0.8 * s, -0.35 * s), gl = 0.5 + 0.5 * Math.cos(f.rot * 2 + f.form * 6);
+        ctx.globalAlpha = clamp(f.life / 0.6, 0, 1);
+        ctx.fillStyle = GLASS.shard; ctx.beginPath(); ctx.moveTo(a1[0], a1[1]); ctx.lineTo(a2[0], a2[1]); ctx.lineTo(a3[0], a3[1]); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(' + GLASS.glint.join(',') + ',' + (0.45 + 0.5 * gl).toFixed(3) + ')'; ctx.lineWidth = 0.6;
+        ctx.beginPath(); ctx.moveTo(a1[0], a1[1]); ctx.lineTo(a2[0], a2[1]); ctx.stroke();
       } else {
         ctx.globalAlpha = a * (f.kind === 'mote' ? 0.8 : 1); ctx.fillStyle = f.color;
         ctx.beginPath(); ctx.arc(f.x, f.y, f.size, 0, PI2); ctx.fill();
@@ -3886,7 +4039,7 @@
         on = p.mode === 'phys' || (p.mode === 'save' && p.alpha > 0.4);
       }
       if (!s.set) { s.x = x; s.y = y; s.set = true; }
-      if (p.mode !== 'gone' && p.mode !== 'cannon') { const k = 1 - Math.exp(-dt * 5.5); s.x += (x - s.x) * k; s.y += (y - s.y) * k; }
+      if (p.mode !== 'gone' && p.mode !== 'cannon' && !p.broken) { const k = 1 - Math.exp(-dt * 5.5); s.x += (x - s.x) * k; s.y += (y - s.y) * k; }
       s.a += ((on ? 1 : 0) - s.a) * (1 - Math.exp(-dt * (on ? 3.5 : 1.8)));
     });
   }
@@ -4254,11 +4407,12 @@
       if (rw) {
         if (rw.meta[k * 2 + 1] === 2 || rw.meta[k * 2 + 1] === 4 || rw.meta[k * 2] <= 0.05) return;
         fromSnap(rw, k); X = GX; Y = GY; a = 1;
-      } else if (p.mode === 'gone' || p.mode === 'cannon' || p.alpha <= 0.05) return;
+      } else if (p.mode === 'gone' || p.mode === 'cannon' || p.broken || p.alpha <= 0.05) return;
       // close to the lamp of a door the shadow grows huge and soft, and is lost
       if (door) { const dd = Math.hypot(X[I.HEAD] - door.x, Y[I.HEAD] - door.ly); a *= clamp((dd - 20) / 40, 0, 1); }
       if (a <= 0.02) return;
-      S.globalAlpha = a;
+      // glass throws a lighter shadow: most of the light goes through her
+      S.globalAlpha = a * (p.glass ? 0.45 : 1);
       shadowBody(S, X, Y, p.s, 0, 0);
       S.globalAlpha = 1;
     });
@@ -4934,7 +5088,7 @@
     if (world.hoops.some((h) => h.done)) { drawHoops(world.t, false, null, true); drawHoops(world.t, true, null, true); }
     // where light is the rule the puppets carry no light of their own (it would wake every hook they pass), so they
     // show in the dark as faintly as the threads do
-    if (world.lightRule) for (const p of world.puppets) if (p.mode !== 'gone' && p.alpha > 0) drawBody(p.x, p.y, p.s, 0.42 * fade * clamp(p.alpha, 0, 1), false, pupMotion(p, p.x, p.y, t));
+    if (world.lightRule) for (const p of world.puppets) if (p.mode !== 'gone' && !p.broken && p.alpha > 0) drawBody(p.x, p.y, p.s, 0.42 * fade * clamp(p.alpha, 0, 1), false, pupMotion(p, p.x, p.y, t), p.glass);
     drawDoor(t);
   }
 
@@ -5042,8 +5196,8 @@
   const PER_CHAPTER = 12;
   const CHAPTERS = [
     { name: 'Threads', diary: 'One fell through the door. An accident.', nu: 'the cut; one swipe across two threads; order; the pendulum; the slide; a marionette on four threads', feat: 'every level has a stage of its own: a switchback of slides, a wall with a narrow window; by the end two and three puppets, flying towards each other' },
-    { name: 'Hooks', diary: 'They fall on their own. I’ll hang hooks — let them hang again.', nu: 'a hook on a thread that catches a free puppet; the peg; a hook under a shelf; and the trapeze — a bar on threads with a loop beneath', feat: 'a hook brakes the flight and chooses the path; changes from hook to hook, a leap from pendulum to trapeze; the first stages wider than the screen' },
-    { name: 'Trampolines', diary: 'I’ll make the floor soft. Let them bounce back to me.', nu: 'the trampoline; the golden string — pull it back and let go, and it throws the puppet across itself; a grey ledge on golden springs; the hoop, which shows the way and lights up when she flies through it', feat: 'the deeper you pull, the farther the string throws: toss a puppet to a hook, onto a trampoline or onto another string; a throw on a tether; two puppets crossing in the air; three strings in a row over the abyss' },
+    { name: 'Hooks', diary: 'They fall on their own. I’ll hang hooks — let them hang again.', nu: 'a hook on a thread that catches a free puppet; the peg; a hook under a shelf; the trapeze — a bar on threads with a loop beneath; and the glass puppet, who breaks in a long fall', feat: 'a hook brakes the flight and chooses the path; changes from hook to hook, a leap from pendulum to trapeze; a hook lets the glass puppet down gently; the first stages wider than the screen' },
+    { name: 'Trampolines', diary: 'I’ll make the floor soft. Let them bounce back to me.', nu: 'the trampoline; the golden string — pull it back and let go, and it throws the puppet across itself; a grey ledge on golden springs; the hoop, which shows the way and lights up when she flies through it', feat: 'the deeper you pull, the farther the string throws: toss a puppet to a hook, onto a trampoline or onto another string; a throw on a tether; two puppets crossing in the air; a soft throw for the glass one; three strings in a row over the abyss' },
     { name: 'Together', diary: 'I’ll tie them together — let them drag each other down.', nu: 'the battering sandbag; linked pairs; the double pendulum; the seesaw; buttons and gates; a floor that appears; two buttons at once; a grey cable with a lock', feat: 'puppets and sandbags help each other: a sandbag sets a puppet swinging and opens the way, the seesaw launches, one puppet holds a wall open for another' },
     { name: 'Elastic and Balloons', diary: 'Elastic will bring any of them back.', nu: 'the elastic: a lift on an elastic, the slingshot, the rubber hook, an elastic between two puppets; the balloon pulls upward, rolls along a sloping ceiling, presses a button from below; the fan blows where it faces; the wings — off one side of the stage and back in from the other', feat: 'for the first time a puppet can fly higher than where she started, or drift down slowly under a balloon parachute; a wind switched on by a button; a hatch in the ceiling' },
     { name: 'The Control Bar', diary: 'I’ll work them myself.', nu: 'carriages, wheels, moving platforms and doors, the lift, a button that starts a machine; the jolt — the control bar is yanked up and the puppet flies; the carriage in your hand — lead it by the white ring, with a puppet or a hook', feat: 'the stage moves by itself: aim at a moving target and catch the rhythm; leaps from wheel to wheel and from wheel to string; a round dance of three puppets on one wheel' },
@@ -5103,6 +5257,15 @@
     ['Floor-to-be', 'on a button', (c) => { c.dash(10, 60, 74, 60, COL.cable, 1.6); c.door(42, 58, 0.3); }],
     ['Button', 'weigh down', (c) => { c.line(10, 56, 74, 56, COL.thing, 9); c.line(24, 51.2, 60, 51.2, COL.bar, 7); c.line(26, 49, 58, 49, COL.light, 5); }],
     ['Trampoline', 'bounces up', (c) => { c.line(14, 56, 14, 44, COL.thing, 6); c.line(70, 56, 70, 44, COL.thing, 6); c.curve(14, 44, 42, 54, 70, 44, COL.light, 3); }],
+    ['Glass', 'breaks if dropped', (c) => {
+      // a glass puppet; on the ledge below, the slivers of one that fell
+      c.line(42, 0, 42, 22, COL.thread, 1.6); c.pup(42, 22, true);
+      c.line(10, 76, 74, 76, COL.thing, 6);
+      for (const [x, y, r] of [[20, 71.4, 0.4], [27, 71.8, 2.2], [56, 71.5, 1.2], [63, 71.8, 2.8], [34, 72, 4.1]]) {
+        const a = 2.8, k = Math.cos(r), n = Math.sin(r), P = [[x + a * k, y + a * n], [x - a * 0.6 * k - a * 0.45 * n, y - a * 0.6 * n + a * 0.45 * k], [x - a * 0.8 * k + a * 0.35 * n, y - a * 0.8 * n - a * 0.35 * k]];
+        c.poly(P, GLASS.shard); c.line(P[0][0], P[0][1], P[1][0], P[1][1], 'rgba(244,250,253,0.9)', 0.6);
+      }
+    }],
     ['Trapeze', 'loop grabs', (c) => { c.line(28, 0, 28, 40, COL.thread, 1.4); c.line(56, 0, 56, 40, COL.thread, 1.4); c.line(24, 40, 60, 40, COL.thing, 6); c.line(42, 43, 42, 50, COL.thread, 1.4); c.ring(42, 54, 4.5, COL.thread, 1.5); }],
     ['Balance', 'tips over', (c) => { c.line(42, 0, 30, 28, COL.thread, 1.3); c.line(42, 0, 54, 28, COL.thread, 1.3); c.line(10, 28, 74, 28, COL.thing, 5); c.line(12, 28, 12, 50, COL.thread, 1.3); c.dot(12, 58, 8, COL.thing); c.line(72, 28, 72, 40, COL.thread, 1.3); c.pup(72, 40); }],
     ['Wind', 'blows ahead', (c) => {
@@ -5170,11 +5333,11 @@
         try { fn(); } finally { ctx = keep; spots.push(...sp); }
       },
       // a small puppet hanging by both hands from (x, y)
-      pup(x, y) {
+      pup(x, y, glass) {
         LEG_POSE.forEach((q, i) => { LX[i] = x + q[0]; LY[i] = y + q[1]; });
         const keep = ctx;
         ctx = g;
-        try { drawBody(LX, LY, 0.4, 1, false); } finally { ctx = keep; }
+        try { drawBody(LX, LY, 0.4, 1, false, null, glass); } finally { ctx = keep; }
       },
       door(x, y, a) {
         const w = 22, h = 34, x0 = x - w / 2, top = y - h, r = w / 2;
@@ -5283,7 +5446,7 @@
     const out = [];
     LEVELS.forEach((lv, li) => {
       if (best[lv.id] == null) return;
-      lv.puppets.forEach((d, pi) => out.push({ li, pi, fresh: !seen[lv.id] }));
+      lv.puppets.forEach((d, pi) => out.push({ li, pi, fresh: !seen[lv.id], glass: !!d.glass }));
     });
     return out;
   }
@@ -5415,7 +5578,7 @@
       cy += Math.sin(t * 1.6 + c.ph) * 0.5;
     }
     for (let i = 0; i < 13; i++) { WX[i] = x + pose[i][0] * k; WY[i] = cy + pose[i][1] * k; }
-    drawBody(WX, WY, k, 1, false);
+    drawBody(WX, WY, k, 1, false, null, c.glass);
   }
   // the door of the theatre they all came out of, standing with the nearest row at the start of the field
   function drawTheatreDoor(x, foot) {

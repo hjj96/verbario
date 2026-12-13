@@ -362,6 +362,9 @@ body.act-on .hud * { pointer-events: none !important; }
   ];
   const HANDS = [LH, RH];
   const SNAP_AFTER = 0.32; // a heavy puppet left on a single taut string tears it after this long
+  // a glass puppet breaks when she hits anything hard faster than this (px/s): a free fall of about her height and a
+  // half. A trampoline, a gold string and water give way under her
+  const BREAK_V = 560;
   // water: how strongly each joint floats (1: as heavy as the water it pushes aside), and how much a step in water slows
   // what is in it. A puppet floats upright, head and shoulders out: her chest floats, her legs sink a little
   const BUOY = [1, 3.4, 3.4, 0.95, 0.95, 0.9, 0.9, 0.9, 0.9, 0.5, 0.5, 0.5, 0.5];
@@ -402,7 +405,7 @@ body.act-on .hud * { pointer-events: none !important; }
   function makePuppet(d, id) {
     const s = d.scale || (d.heavy ? 1.22 : d.small ? 0.74 : 1);
     const p = {
-      id, s, heavy: !!d.heavy, small: !!d.small || s < 0.9, 
+      id, s, heavy: !!d.heavy, small: !!d.small || s < 0.9, glass: !!d.glass, broken: false,
       x: new Float64Array(NP), y: new Float64Array(NP), px: new Float64Array(NP), py: new Float64Array(NP),
       im: new Float64Array(NP), r: new Float64Array(NP),
       cn: new Uint8Array(NP), cnx: new Float64Array(NP), cny: new Float64Array(NP), cd: new Float64Array(NP),
@@ -1107,7 +1110,7 @@ body.act-on .hud * { pointer-events: none !important; }
     // friction, impacts, trampolines
     for (const p of pups) {
       if (p.mode !== 'phys') continue;
-      let pad = null, padVin = 0, padX = 0, padY = 0;
+      let pad = null, padVin = 0, padX = 0, padY = 0, breakAt = -1;
       for (i = 0; i < NP; i++) {
         if (!p.cn[i]) continue;
         const nx = p.cnx[i], ny = p.cny[i];
@@ -1143,9 +1146,11 @@ body.act-on .hud * { pointer-events: none !important; }
             this.events.push({ type: 'impact', x: p.x[i], y: p.y[i], v: -vin / DT, id: p.id, pl: p.cpl[i] });
             if (pl && pl.harp != null) this.harps[pl.harp].hitT = this.t;
           }
+          if (p.glass && -vin / DT > BREAK_V && this.n > 0 && !(pl && pl.harp != null) && breakAt < 0) breakAt = i;
         }
         p.px[i] = p.x[i] - vx; p.py[i] = p.y[i] - vy;
       }
+      if (breakAt >= 0) { this.shatter(p, breakAt); continue; }
       // a trampoline throws the whole body, not just the limb that touched it
       if (pad && this.t - (p.padT || -9) > 0.15) {
         const vn0 = p.vcx * pad.nx + p.vcy * pad.ny;
@@ -1821,6 +1826,13 @@ body.act-on .hud * { pointer-events: none !important; }
       }
       let entered = null;
       for (const d of this.doors) if (!this.platforms[d.plat].off && Math.abs(cx - d.x) < d.w / 2 + 4 && cy > d.y - d.h - 6 && cy < d.y + 6 && !(this.pools.length && this.flooded(d))) { entered = d; break; }
+      // glass dropping too fast does not get through the door: she meets its threshold (sliding in along the ledge is
+      // fine: only a blow across a surface breaks her)
+      if (entered && p.glass) {
+        let vy = 0;
+        for (const k of [LS, RS, LP, RP]) vy += p.y[k] - p.py[k];
+        if (vy / 4 / DT > BREAK_V) entered = null;
+      }
       if (entered) { this.beginSave(p, entered.x, entered); continue; }
       let vs = 0;
       for (let i = 0; i < NP; i++) vs += Math.abs(p.x[i] - p.px[i]) + Math.abs(p.y[i] - p.py[i]);
@@ -2311,6 +2323,15 @@ body.act-on .hud * { pointer-events: none !important; }
     return true;
   };
 
+  // a glass puppet hit too hard: she breaks; whatever held her lets go, and the scene is lost
+  World.prototype.shatter = function (p, i) {
+    let vx = 0, vy = 0;
+    for (let k = 0; k < NP; k++) { vx += p.x[k] - p.px[k]; vy += p.y[k] - p.py[k]; }
+    for (const s of this.strings) if (s.alive && this.touches(s, p.id)) this.cutString(s.id, 0.5, 'release');
+    p.mode = 'lost'; p.broken = true;
+    this.events.push({ type: 'shatter', id: p.id, x: p.x[i], y: p.y[i], vx: vx / NP / DT, vy: vy / NP / DT });
+    if (this.status === 'play') { this.status = 'lost'; this.events.push({ type: 'lost', id: p.id, broken: true }); }
+  };
   // a hoop flown through: it lights up and stays lit
   World.prototype.hoopDone = function (h, p) {
     h.done = true; h.doneT = this.t;
@@ -2411,7 +2432,7 @@ body.act-on .hud * { pointer-events: none !important; }
   }
 
   return {
-    W, H, BAR_Y, DT, PLAT_R, LIP, World, simulate, PART, sagPath, rigPos, rigAnchor, yankCable, yankSleeve, aimHandle, aimFromPointer, harpPts, plateSink,
+    W, H, BAR_Y, DT, PLAT_R, LIP, BREAK_V, World, simulate, PART, sagPath, rigPos, rigAnchor, yankCable, yankSleeve, aimHandle, aimFromPointer, harpPts, plateSink,
     poses: { REST, STAND, JOY }, mixPose, walkPose,
     idx: { HEAD, LS, RS, LP, RP, LE, LH, RE, RH, LK, LF, RK, RF, NP },
   };
@@ -2439,7 +2460,7 @@ body.act-on .hud * { pointer-events: none !important; }
     {"id":"l08","ch":1,"name":"Three","hint":"","note":"The chapter finale: a straight drop, a slide and a pendulum in one level. Free the middle puppet first — she is in the others’ way.","win":"0.38 s","puppets":[{"x":50,"y":200},{"x":200,"y":260},{"x":345,"y":250}],"strings":[{"p":0,"at":"rh","x":92},{"p":1,"at":"lh","x":110},{"p":1,"at":"rh","x":290},{"p":2,"at":"rh","x":392},{"p":2,"at":"lh","x":262}],"platforms":[[16,330,110,440,"slide"],[120,610,280,610,"door"]],"door":{"x":200},"sparks":[[94,362],[200,367],[260,330]],"solution":[[0.4,[1,2]],[1.6,[0]],[3.4,[3]],[3.9,[4]]],"notes":{"0":"B4","1":"G4","2":"D5","3":"A4","4":"G4"}},
     {"id":"l09","ch":2,"name":"Hook","hint":"The red hook catches a free puppet","note":"New: the puppeteer’s hook. It catches a free puppet by the hand and hangs her up again — you will have to cut once more.","win":"0.78 s","puppets":[{"x":50,"y":200}],"strings":[{"p":0,"at":"rh","x":92}],"platforms":[[16,300,170,433,"slide"],[318,500,392,500,"door"],[394,380,394,500]],"door":{"x":356},"sparks":[[95,327],[178,390],[274,494]],"hooks":[[216,452,216]],"solution":[[0.33,[0]],[1.79,["h0"]]],"notes":{"0":"B4","h0":"E5"}},
     {"id":"big1","ch":2,"name":"Crossing","hint":"Hook to hook to the door","note":"The stage is wider than the screen: at the start the camera shows the whole way and comes back to the puppet. Fly from hook to hook; a trampoline helps at the end.","size":{"w":918,"h":760},"puppets":[{"x":29,"y":232}],"strings":[{"p":0,"at":"lh","x":0},{"p":0,"at":"rh","x":135}],"platforms":[[307,564,412,592,"pad"],[581,534,673,534,"door"]],"door":{"x":627},"hooks":[[227,287,227],[310,304,310]],"sparks":[[199,279],[319,347],[376,542]],"solution":[[0.38,[0]],[1.34,[1]],[2.01,["h0"]],[2.63,["h1"]]],"win":"0.56 s","notes":{"0":"B4","1":"B4","h0":"G#4","h1":"F#4"}},
-    {"id":"l10","ch":2,"name":"Interception","hint":"Throw her into the hook","note":"A throw into the hook: let her go so that the hook catches her, then cut her free of it on the swing towards the door.","win":"0.30 s","puppets":[{"x":70,"y":250}],"strings":[{"p":0,"at":"lh","x":25},{"p":0,"at":"rh","x":175}],"platforms":[[318,540,392,540,"door"],[394,400,394,540]],"door":{"x":356},"sparks":[[139,296],[219,342],[304,442]],"hooks":[[250,400,250]],"solution":[[0.3,[0]],[1,[1]],[2.2,["h0"]]],"notes":{"0":"G4","1":"A4","h0":"B4"}},
+    {"id":"pz1","ch":2,"name":"Glass","hint":"Glass breaks in a long fall","note":"New: a glass puppet. If she falls from high up onto anything hard, she breaks. The door is right below her, but the drop is too far. Let a hook catch her in flight, then cut its thread: from there the fall is short.","puppets":[{"x":64,"y":193,"glass":true}],"strings":[{"p":0,"at":"lh","x":27},{"p":0,"at":"rh","x":175}],"platforms":[[46,456,190,456,"door"]],"sparks":[[219,256],[321,340],[220,350]],"hooks":[[241,297,241]],"door":{"x":160},"solution":[[0.81,[0]],[1.68,[1]],[3.57,["h0"]]],"fails":[[[0.5,[0,1]]]],"notes":{"0":"D5","1":"D5","h0":"G4"},"win":"0.74 s"},
     {"id":"tz1","ch":2,"name":"Trapeze","hint":"The loop under the bar catches her","note":"New: the trapeze — a bar on two threads with a loop underneath. Send the puppet flying: the loop catches her hand and the trapeze carries her on. Cut the loop at the right moment.","puppets":[{"x":363,"y":214}],"strings":[{"p":0,"at":"rh","x":392},{"p":0,"at":"lh","x":254},{"k":0,"u":0,"x":207},{"k":0,"u":1,"x":174}],"planks":[{"beam":1,"x1":207,"y1":225,"x2":174,"y2":225,"m":2,"r":3}],"platforms":[[208,396,123,396,"door"]],"door":{"x":165},"hooks":[{"k":0,"u":0.5,"len":9}],"sparks":[[290,265],[225,267],[160,263]],"solution":[[0.35,[0]],[1.26,[1]],[1.68,["h0"]]],"win":"0.18 s","notes":{"0":"B4","1":"B4","2":"B4","3":"B4","h0":"E5"}},
     {"id":"k06","ch":2,"name":"Coat Hook","hint":"A short hook spins fast","note":"The hook hangs on a short thread under a shelf. Once it catches the puppet it whirls her fast in a small circle — let go sooner than you think.","win":"0.26 s","puppets":[{"x":86,"y":233}],"strings":[{"p":0,"at":"lh","x":27},{"p":0,"at":"rh","x":159}],"platforms":[[164,161,220,161],[239,422,307,422,"door"]],"door":{"x":273},"hooks":[[166,229,166,161]],"sparks":[[138,269],[193,274],[236,281]],"solution":[[0.77,[0]],[1.47,[1]],[1.66,["h0"]]],"notes":{"0":"B4","1":"B4","h0":"E5"}},
     {"id":"k10","ch":2,"name":"Hook to Slide","hint":"Let go onto the slide","note":"From the hook the puppet has to land at the top of the slide — the slide carries her on to the door.","win":"0.44 s","puppets":[{"x":375,"y":209}],"strings":[{"p":0,"at":"rh","x":392},{"p":0,"at":"lh","x":306}],"platforms":[[254,353,100,427,"slide"],[89,551,8,551,"door"],[6,431,6,551]],"door":{"x":49},"hooks":[[270,241,270]],"sparks":[[204,270],[267,265],[225,338]],"solution":[[0.43,[0]],[1.12,[1]],[1.75,["h0"]]],"notes":{"0":"B4","1":"B4","h0":"B4"}},
@@ -2453,7 +2474,7 @@ body.act-on .hud * { pointer-events: none !important; }
     {"id":"hp1","ch":3,"name":"String","hint":"Pull the golden string and let go","note":"New: the golden string. You don’t cut it — you pull it by the middle and let go. The deeper you pull, the harder it throws, and it throws across itself.","lesson":"harp","puppets":[{"x":164,"y":280}],"strings":[{"p":0,"at":"rh","x":184},{"p":0,"at":"lh","x":144}],"platforms":[[367,460,304,460,"door"]],"door":{"x":335},"harps":[{"x1":229,"y1":489,"x2":106,"y2":471,"d":[19,37,60]}],"sparks":[[173,450],[197,266],[246,158]],"solution":[[0.75,[0,1]],[2.03,["g0=60"]],[3.06,["g0!"]]],"win":"wide","notes":{"0":"A4","1":"A4"}},
     {"id":"t05","ch":3,"name":"Crossroads","hint":"One at a time, not together","note":"Two puppets fly crosswise, each to the other’s door. Let them go together and they collide in the middle. Release them one at a time.","win":"one at a time","puppets":[{"x":83,"y":213},{"x":317,"y":213}],"strings":[{"p":0,"at":"lh","x":37},{"p":0,"at":"rh","x":112},{"p":1,"at":"rh","x":363},{"p":1,"at":"lh","x":288}],"platforms":[[265,607,335,607,"door"],[135,607,65,607,"door"],[23,392,100,413,"pad"],[377,392,300,413,"pad"]],"doors":[{"x":300,"pl":0},{"x":100,"pl":1}],"sparks":[[150,291],[275,521],[209,323]],"solution":[[0.57,[0,1]],[1.83,[2,3]]],"notes":{"0":"E5","1":"E5","2":"E5","3":"E5"}},
     {"id":"hp4","ch":3,"name":"String and Trampoline","hint":"The trampoline finishes the throw","note":"The string throws the puppet onto the trampoline, the trampoline throws her to the door. The strength of the throw decides where she meets the trampoline.","puppets":[{"x":81,"y":264}],"strings":[{"p":0,"at":"rh","x":101},{"p":0,"at":"lh","x":61}],"platforms":[[230,657,282,657,"pad",0.65],[306,587,386,587,"door"]],"doors":[{"pl":1,"x":346}],"harps":[{"x1":160,"y1":558,"x2":25,"y2":537,"d":[19,43,58]}],"sparks":[[246,336],[94,396],[164,265]],"solution":[[1.27,[0,1]],[2.15,["g0=58"]],[3.06,["g0!"]]],"win":"wide","notes":{"0":"A4","1":"A4"}},
-    {"id":"rv18","ch":3,"name":"Spire","hint":"Bounce up to the top","note":"The door stands at the very top of a narrow pillar. Drop her on the trampoline so that the bounce throws her up there.","puppets":[{"x":336,"y":178}],"strings":[{"p":0,"at":"rh","x":365},{"p":0,"at":"lh","x":270}],"platforms":[[120,372,66,372,"door"],[93,372,93,748],[256,309,166,307,"pad"]],"door":{"x":93},"sparks":[[250,226],[191,236],[133,244]],"solution":[[0.4,[0]],[1.03,[1]]],"win":"0.50 s","notes":{"0":"D5","1":"D5"}},
+    {"id":"pz2","ch":3,"name":"Soft Throw","hint":"Harder isn’t better","note":"A glass puppet on a golden string. The deepest mark tosses her high above the door, and from that height she shatters on the threshold. You need a throw that ends right above the door.","puppets":[{"x":106,"y":263,"glass":true}],"strings":[{"p":0,"at":"lh","x":86},{"p":0,"at":"rh","x":126}],"platforms":[[250,539,384,539,"door"]],"sparks":[[228,432],[113,470],[153,393]],"harps":[{"x1":38,"y1":493,"x2":179,"y2":527,"d":[19,43,54]}],"door":{"x":292},"solution":[[0.44,[0,1]],[1.76,["g0=43"]],[3.4,["g0!"]]],"fails":[[[0.44,[0,1]],[1.76,["g0=54"]],[3.4,["g0!"]]]],"notes":{"0":"C#5","1":"C#5"},"win":"wide"},
     {"id":"hc2","ch":3,"name":"Cascade","hint":"String to string, downward","note":"Two strings, one below the other. The upper must throw the puppet onto the lower, the lower to the door. Too strong and she flies over; too weak and she falls short.","puppets":[{"x":329,"y":166}],"strings":[{"p":0,"at":"lh","x":328}],"platforms":[[26,690,92,690,"door"]],"door":{"x":59},"harps":[{"x1":268,"y1":420,"x2":371,"y2":405,"d":[20,38,55]},{"x1":162,"y1":512,"x2":263,"y2":490,"d":[23,40,57]}],"sparks":[[304,391],[203,487],[159,402]],"solution":[[0.43,[0]],[1.96,["g0=38"]],[2.31,["g0!"]],[4.05,["g1=40"]],[5.11,["g1!"]]],"win":"0.62 s","notes":{"0":"D5"}},
     {"id":"hp6","ch":3,"name":"On a Tether","hint":"Throw — the long thread catches her","note":"The puppet lies on the string, but a long thread still holds her. Throw: the thread catches her and swings her along an arc — cut it in flight.","puppets":[{"x":296,"y":281}],"strings":[{"p":0,"at":"rh","x":314},{"p":0,"at":"lh","x":201,"slack":237}],"platforms":[[190,666,111,666,"door"]],"door":{"x":150},"harps":[{"x1":339,"y1":520,"x2":244,"y2":536,"d":[20,40,56]}],"sparks":[[204,360],[310,497],[256,423]],"solution":[[0.36,[0]],[1.37,["g0=40"]],[2.44,["g0!"]],[3.55,[1]]],"win":"0.62 s","notes":{"0":"A4","1":"A3"}},
     {"id":"hp5","ch":3,"name":"String and Hook","hint":"Toss her up to the hook","note":"The string tosses the puppet up to the hook. The hook catches her hand and she swings — let her go on the swing towards the door.","puppets":[{"x":225,"y":288}],"strings":[{"p":0,"at":"rh","x":245},{"p":0,"at":"lh","x":205}],"platforms":[[109,607,40,607,"door"]],"door":{"x":74},"hooks":[[153,456,147,84]],"harps":[{"x1":274,"y1":565,"x2":155,"y2":587,"d":[18,42,56]}],"sparks":[[208,561],[214,471],[127,491]],"solution":[[0.69,[0,1]],[1.68,["g0=42"]],[2.57,["g0!"]],[3.98,["h0"]]],"win":"0.62 s","notes":{"0":"A4","1":"A4","h0":"C4"}},
@@ -2505,7 +2526,7 @@ body.act-on .hud * { pointer-events: none !important; }
     {"id":"wa2","ch":7,"name":"Anchor","hint":"Let go of the sandbag under the gap","note":"In water the puppet floats and the sandbag sinks. The sandbag takes her down onto the sled, and the sled carries her under the stone shelf. Cut the sandbag away while she is under the gap: she floats up to the door. Anywhere else the shelf holds her down.","win":"0.48 s","puppets":[{"x":55,"y":160}],"weights":[{"x":64,"y":242,"r":11,"m":80}],"strings":[{"p":0,"at":"lh","x":25},{"p":0,"at":"rh","x":85},{"w":0,"p2":0,"at2":"rf"}],"platforms":[[15,400,15,700],[385,400,385,700],[15,700,385,700],[100,510,196,510],[246,510,380,510],[252,475,322,475,"door"],[36,650,92,650],[36,630,36,650],[92,630,92,650],[52,644,76,644,"plate"]],"door":{"x":287},"pools":[{"x1":20,"x2":380,"y":470,"bottom":695}],"sparks":[[57,514],[90,571],[226,545]],"solution":[[0.31,[0,1]],[3.65,[2]]],"notes":{"0":"D4","1":"G4","2":"B3"},"rigs":[{"t":"line","x0":0,"x1":270,"y":0,"v":220,"wait":0.15,"plat":true}],"movers":[{"pl":6,"rig":0},{"pl":7,"rig":0},{"pl":8,"rig":0},{"pl":9,"rig":0}],"wires":[[9,"r0"]]},
     {"id":"bk35","ch":7,"name":"Closing Window","hint":"Beat the sandbag","note":"The sandbag lifts the puppet, then lands on the button — and the window in the wall closes. Let go so the puppet flies through the window first.","puppets":[{"x":317,"y":386}],"weights":[{"x":162,"y":300,"r":12,"m":30}],"strings":[{"pul":[223,161],"a":{"p":0,"at":"lh"},"b":{"w":0}},{"w":0,"x":162}],"platforms":[[176,550,240,550],[188,544,228,544,"plate"],[291,98,291,318],[291,485,291,730],[291,318,291,485,"gate inv"],[292,494,376,494,"door"]],"wires":[[1,4]],"door":{"x":334},"sparks":[[236,370],[288,354],[311,403]],"solution":[[0.22,[1]],[0.84,[0]]],"win":"0.24 s","notes":{"0":"A3","1":"E4"}},
     {"id":"bk37","ch":7,"name":"Pulley Parachute","hint":"The balloon won’t let her fall fast","note":"A small balloon is tied to the puppet’s foot. Lift her with the sandbag and release the rope — she flies and glides. Release the balloon when she is above the door.","puppets":[{"x":297,"y":381}],"weights":[{"x":119,"y":267,"r":12,"m":32},{"x":307,"y":293,"r":13,"m":5,"lift":1.01}],"strings":[{"pul":[198,165],"a":{"p":0,"at":"lh"},"b":{"w":0}},{"w":0,"x":119},{"w":1,"p2":0,"at2":"lf"}],"platforms":[[110,553,33,553,"door"]],"door":{"x":71},"sparks":[[88,440],[250,226],[177,144]],"solution":[[0.16,[1]],[1.49,[0]],[2.59,[2]]],"win":"0.36 s","notes":{"0":"A3","1":"G4","2":"A4"}},
-    {"id":"sd1","ch":7,"name":"Hourglass","hint":"Wait for the sand","note":"New: sand. This sandbag has a hole: the sand runs out and the bag grows lighter. Once it is lighter than the puppet, she sinks. The door hides under a low roof, so wait until she swings low enough to pass beneath it.","puppets":[{"x":60,"y":300}],"weights":[{"x":300,"y":300,"r":12,"m":15,"sand":2,"empty":3}],"strings":[{"pul":[150,110,300,110],"a":{"p":0,"at":"rh"},"b":{"w":0}},{"p":0,"at":"lh","x":20}],"platforms":[[275,318,325,318],[205,650,290,650,"door"],[212,490,300,490]],"door":{"x":232},"sparks":[[204,318],[84,470],[150,578]],"solution":[[0.3,[1]],[5,[0]]],"notes":{"0":"D4","1":"G3"},"win":"0.84 s"},
+    {"id":"sd1","ch":7,"name":"Hourglass","hint":"Wait for the sand","note":"New: sand. This sandbag has a hole: the sand runs out and the bag grows lighter. Once it is lighter than the puppet, she sinks. Glass breaks in a long fall, so let her sink low before you let go.","puppets":[{"x":60,"y":300,"glass":true}],"weights":[{"x":300,"y":300,"r":12,"m":15,"sand":2,"empty":3}],"strings":[{"pul":[150,110,300,110],"a":{"p":0,"at":"rh"},"b":{"w":0}},{"p":0,"at":"lh","x":20}],"platforms":[[275,318,325,318],[185,650,290,650,"door"]],"door":{"x":232},"sparks":[[204,318],[84,470],[150,578]],"solution":[[0.3,[1]],[4.8,[0]]],"fails":[[[0.3,[1]],[1,[0]]]],"notes":{"0":"D4","1":"G3"},"win":"0.78 s"},
     {"id":"bk36","ch":7,"name":"Pulley and Pair","hint":"Friend first, then the rope","note":"The puppet rises on a rope, holding her friend by the hand. The rise sets the friend swinging: unclasp their hands as she flies towards her door, then release the rope.","puppets":[{"x":312,"y":402},{"x":362,"y":489}],"weights":[{"x":124,"y":301,"r":12,"m":46}],"strings":[{"pul":[178,154],"a":{"p":0,"at":"lh"},"b":{"w":0}},{"w":0,"x":124},{"p":1,"at":"lh","p2":0,"at2":"rh"}],"platforms":[[59,329,132,329,"door"],[214,537,288,537,"door"]],"doors":[{"pl":0,"x":96},{"pl":1,"x":251}],"sparks":[[80,198],[198,385],[196,322]],"solution":[[0.36,[1]],[1.62,[2]],[2.02,[0]]],"win":"0.26 s","notes":{"0":"G3","1":"E4","2":"B4"}},
     {"id":"bk38","ch":7,"name":"Pulley and Rubber Hook","hint":"The rubber hook will toss her","note":"The sandbag lifts the puppet. Release the rope so the rubber hook catches her — it tosses her up. Let go of the hook on the rise towards the door.","puppets":[{"x":124,"y":506}],"weights":[{"x":294,"y":377,"r":12,"m":33}],"strings":[{"pul":[219,181],"a":{"p":0,"at":"rh"},"b":{"w":0}},{"w":0,"x":294}],"platforms":[[24,280,112,280,"door"]],"door":{"x":68},"hooks":[[150,155,150,84,237,0.6]],"sparks":[[60,192],[182,350],[232,104]],"solution":[[0.2,[1]],[1.46,[0]],[3.22,["h0"]]],"win":"0.26 s","notes":{"0":"D3","1":"D4","h0":"B3"}},
     {"id":"bk34","ch":7,"name":"Two Ropes","hint":"Which sandbag first?","note":"The chapter finale. The puppet holds two ropes over two wheels, each with its own sandbag. The one you release first pulls her towards its wheel. Choose the order and release both ropes in flight to the door.","puppets":[{"x":203,"y":434}],"weights":[{"x":51,"y":300,"r":12,"m":15},{"x":334,"y":270,"r":12,"m":18}],"strings":[{"pul":[94,169],"a":{"p":0,"at":"lh"},"b":{"w":0}},{"pul":[290,163],"a":{"p":0,"at":"rh"},"b":{"w":1}},{"w":0,"x":51},{"w":1,"x":334}],"platforms":[[284,459,357,459,"door"]],"door":{"x":321},"sparks":[[117,397],[152,300],[226,218]],"solution":[[0.19,[2]],[1.24,[3]],[1.9,[0,1]]],"win":"0.16 s","notes":{"0":"G3","1":"A3","2":"E4","3":"G4"}},
@@ -2854,6 +2875,30 @@ body.act-on .hud * { pointer-events: none !important; }
       },
       boing(x) { tone(150, 0, 0.42, 'sine', 0.32, 360, x, 0.18); tone(300, 0.01, 0.2, 'triangle', 0.05, 520, x, 0.18); },
       tink(x) { tone(1760, 0, 0.3, 'triangle', 0.08, null, x, 0.3); tone(2637, 0.012, 0.22, 'sine', 0.05, null, x, 0.3); },
+      // glass breaking: a sharp crack, two bigger pieces that ring long and high, then a spill of small ones tinkling down
+      shatter(x) {
+        if (!ac || !noise) return;
+        const t = ac.currentTime;
+        const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+        src.buffer = noise; f.type = 'highpass'; f.frequency.value = 3000;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.26, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+        src.connect(f); f.connect(g); out(g, x, 0.35); src.start(t); src.stop(t + 0.11);
+        // a piece of glass rings clear, with an unharmonic overtone
+        const ring = (fr, at, vol, dur, px) => { tone(fr, at, dur, 'sine', vol, null, px, 0.45); tone(fr * 2.76, at, dur * 0.4, 'sine', vol * 0.4, null, px, 0.45); };
+        ring(2300 + Math.random() * 400, 0.003, 0.07, 0.42, x - 12);
+        ring(3200 + Math.random() * 500, 0.02, 0.05, 0.34, x + 14);
+        let at = 0.05;
+        for (let k = 0; k < 12; k++) {
+          ring(3400 + Math.random() * 3000, at, 0.03 * (1 - k / 14), 0.06 + Math.random() * 0.09, x + (Math.random() - 0.5) * 90);
+          at += 0.016 + Math.random() * 0.028 * (1 + k * 0.3);
+        }
+      },
+      // a glass puppet knocked hard, but not hard enough to break her: a clear ring, a warning
+      clink(x, k) {
+        k = clamp(k, 0.3, 1);
+        tone(2489 + Math.random() * 120, 0, 0.34, 'sine', 0.07 * k, null, x, 0.4);
+        tone(6870, 0.004, 0.12, 'sine', 0.028 * k, null, x, 0.4);
+      },
       // a gold string clicking into a mark
       tick(x) { tone(2200, 0, 0.035, 'square', 0.025, null, x, 0.08); tone(1100, 0, 0.05, 'sine', 0.04, null, x, 0.08); },
       save() { [392, 493.88, 587.33].forEach((f, i) => tone(f, i * 0.09, 1.2, 'triangle', 0.08, null, null, 0.4)); },
@@ -3167,7 +3212,8 @@ body.act-on .hud * { pointer-events: none !important; }
     for (let k = 0; k < n; k++) {
       const p = w.puppets[k];
       for (let i = 0; i < 13; i++) { pos[k * 26 + i * 2] = p.x[i]; pos[k * 26 + i * 2 + 1] = p.y[i]; }
-      meta[k * 2] = p.alpha; meta[k * 2 + 1] = MODE[p.mode] || 0;
+      // a broken puppet is gone from the stage: the way back finds her whole again from the moment before
+      meta[k * 2] = p.alpha; meta[k * 2 + 1] = p.broken ? 2 : MODE[p.mode] || 0;
     }
     const alive = new Uint8Array(w.strings.length);
     for (let i = 0; i < w.strings.length; i++) alive[i] = w.strings[i].alive ? 1 : 0;
@@ -3367,6 +3413,7 @@ body.act-on .hud * { pointer-events: none !important; }
     const T = rec.frames[rec.frames.length - 1].t;
     const dur = clamp(0.35 + T * 0.1, 0.55, 1.2);
     rewind = { frames: rec.frames, u: 0, dur, k: rec.frames.length - 1, alive: rec.frames[rec.frames.length - 1].alive };
+    for (const f of fx) if (f.kind === 'shard') { f.bx = f.x; f.by = f.y; f.brot = f.rot; f.life = f.max = 99; }
     state = 'rewind';
     $('result').hidden = true;
     liftTo = 0;
@@ -3656,6 +3703,8 @@ body.act-on .hud * { pointer-events: none !important; }
           // landing on a gold string: it gives and sings instead of thudding
           if (hp && hp.kind !== 'ledge') { Sound.pluckHz(harpHz(hp) / 2, ev.x, 0.32); if (ev.v > 650) buzz(8); break; }
           Sound.thud(ev.v, ev.x);
+          // glass rings when she is knocked hard but holds: one more like that and she breaks
+          if (ev.id != null && world.puppets[ev.id] && world.puppets[ev.id].glass && ev.v < C.BREAK_V) Sound.clink(ev.x, ev.v / C.BREAK_V);
           if (ev.weight != null) { kick(ev); squash.set(ev.weight, { t: clock, k: clamp(ev.v / 2200, 0.08, 0.26) }); } else dust(ev.x, ev.y, ev.v);
           if (ev.v > 650) buzz(12);
           break;
@@ -3844,9 +3893,15 @@ body.act-on .hud * { pointer-events: none !important; }
         case 'stuck':
           $('btn-restart').classList.add('nudge');
           break;
+        case 'shatter':
+          shards(ev);
+          Sound.shatter(ev.x);
+          buzz([16, 40, 8]);
+          break;
         case 'lost':
-          state = 'lost'; lostTimer = 0.6;
-          Sound.fail(); toast('The puppet fell');
+          // glass: a moment longer, to see the pieces settle
+          state = 'lost'; lostTimer = ev.broken ? 1.1 : 0.6;
+          Sound.fail(); toast(ev.broken ? 'The puppet shattered' : 'The puppet fell');
           fail();
           break;
         case 'won':
@@ -3888,7 +3943,7 @@ body.act-on .hud * { pointer-events: none !important; }
       fx.push({ kind: 'dot', x, y: y + 3, vx: dir * (30 + Math.random() * 70), vy: -(15 + Math.random() * 40), life: 0.5, max: 0.5, size: 1.2 + Math.random(), color: COL.limb, grav: 160 });
     }
   }
-  // the top of the ledge under (x, y): where the sand running out of a bag lands
+  // the top of the ledge under (x, y): where the sand running out of a bag lands, where a sliver of glass comes to rest
   function ledgeBelow(x, y) {
     let best = null;
     for (const pl of world.platforms) {
@@ -3899,12 +3954,52 @@ body.act-on .hud * { pointer-events: none !important; }
     }
     return best;
   }
+  const onLedge = (f) => { const pl = f.floor.pl; return f.x >= Math.min(pl.x1, pl.x2) && f.x <= Math.max(pl.x1, pl.x2); };
+  // glass flies apart: slivers from all over her body spin, fall, skip on the ledge and lie there
+  function shards(ev) {
+    const p = world.puppets[ev.id];
+    if (!p) return;
+    const n = reduced ? 14 : 34;
+    for (let k = 0; k < n; k++) {
+      const j = k % 13, x = p.x[j] + (Math.random() - 0.5) * 7, y = p.y[j] + (Math.random() - 0.5) * 7;
+      const a = -Math.PI * (0.08 + 0.84 * Math.random()), v = 60 + Math.random() * 190, life = 1.6 + Math.random() * 0.9;
+      const big = j === I.HEAD || j === I.LS || j === I.RS || j === I.LP || j === I.RP;
+      fx.push({ kind: 'shard', x, y, ox: x, oy: y, t0: world.t, vx: ev.vx * 0.15 + Math.cos(a) * v, vy: Math.sin(a) * v, life, max: life, size: (big ? 2 : 1.4) + Math.random() * 2.6, rot: Math.random() * PI2, spin: (Math.random() - 0.5) * 22, floor: ledgeBelow(x, y), form: Math.random() });
+    }
+    fx.push({ kind: 'ring', x: ev.x, y: ev.y, life: 0.28, max: 0.28, r0: 4, r1: 18, color: COL.ink });
+  }
+  function stepShard(f, dt) {
+    if (f.floor && !onLedge(f)) { f.floor = ledgeBelow(f.x, f.y); f.rest = false; }
+    else if (!f.floor && !f.rest) f.floor = ledgeBelow(f.x, f.y);
+    const fl = f.floor, lift = f.size * 0.3;
+    if (f.rest) {
+      // lying on the ledge, sliding to a stop along it
+      f.vx *= Math.exp(-dt * 9); f.x += f.vx * dt;
+      if (fl) f.y = fl.pl.y1 + ((f.x - fl.pl.x1) / fl.pl.dx) * fl.pl.dy - fl.pl.r - lift;
+      return;
+    }
+    f.vy += 1150 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.spin * dt;
+    if (!fl) return;
+    const top = fl.pl.y1 + ((f.x - fl.pl.x1) / fl.pl.dx) * fl.pl.dy - fl.pl.r - lift;
+    if (f.y >= top) {
+      f.y = top;
+      if (f.vy < 90) { f.rest = true; f.vy = 0; f.spin = 0; } else { f.vy *= -0.32; f.vx *= 0.6; f.spin *= -0.5; }
+    }
+  }
+  // on the way back the slivers fly up to where they broke off, and at the moment of the fall she is whole again
+  function backShard(f) {
+    const fr = rewind.frames, ft = fr[rewind.k].t, T = fr[fr.length - 1].t;
+    if (ft < f.t0) { f.life = 0; return; }
+    const u = clamp((ft - f.t0) / Math.max(0.05, T - f.t0), 0, 1), e = u * u * (3 - 2 * u);
+    f.x = f.ox + (f.bx - f.ox) * e; f.y = f.oy + (f.by - f.oy) * e; f.rot = f.brot * e;
+  }
   function updateFx(dt) {
     for (let i = fx.length - 1; i >= 0; i--) {
       const f = fx[i];
       f.life -= dt;
       if (f.life <= 0) { fx.splice(i, 1); continue; }
-      if (f.kind === 'dot' || f.kind === 'mote') {
+      if (f.kind === 'shard') { if (rewind && f.bx != null) backShard(f); else stepShard(f, dt); }
+      else if (f.kind === 'dot' || f.kind === 'mote') {
         f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.grav || 0) * dt;
         f.vx *= 0.97; if (!f.grav) f.vy *= 0.97;
       } else if (f.kind === 'bubble') {
@@ -5781,7 +5876,7 @@ body.act-on .hud * { pointer-events: none !important; }
   const PX = new Float64Array(13), PY = new Float64Array(13);
   function drawPuppet(p, t) {
     if (p.mode === 'gone' || p.mode === 'cannon' || p.alpha <= 0) return;
-    if (p.mode === 'lost' && p.y[I.HEAD] > H + 200) return;
+    if (p.broken || (p.mode === 'lost' && p.y[I.HEAD] > H + 200)) return;
     const s = p.s;
     let still = 0;
     if (p.mode === 'phys' && !reduced) {
@@ -5803,7 +5898,7 @@ body.act-on .hud * { pointer-events: none !important; }
       const f = cameo.fear;
       for (let i = 0; i < 13; i++) { PX[i] += Math.sin(t * 53 + i * 1.9 + p.id * 3.1) * 0.75 * f; PY[i] += Math.cos(t * 47 + i * 2.3 + p.id) * 0.5 * f; }
     }
-    drawBody(PX, PY, s, clamp(p.alpha, 0, 1), false, pupMotion(p, p.x, p.y, t));
+    drawBody(PX, PY, s, clamp(p.alpha, 0, 1), false, pupMotion(p, p.x, p.y, t), p.glass);
   }
 
   // ---------- a puppet: made in the same light as the glove ----------
@@ -6029,13 +6124,10 @@ body.act-on .hud * { pointer-events: none !important; }
     ctx.beginPath(); for (const q of from) pupShape(q, ox, oy, k); ctx.fill();
     ctx.restore();
   }
-  // mo: how she goes (pupMotion), or nothing for a puppet that is not moving on the stage
-  function pupDraw(X, Y, s, mo) {
-    if (pupLite) { pupLiteDraw(X, Y, s); return; }
-    const T = mo ? mo.T : 0, P = pupParts(X, Y, s, T), small = s * sc < 0.42;
-    // a near limb that goes across her torso comes out in front of it once she is far enough round, and goes back
-    // behind once she has come back round or it no longer crosses her; the change is quick, so that a limb is not seen
-    // through for long
+  // a near limb that goes across her torso comes out in front of it once she is far enough round, and goes back
+  // behind once she has come back round or it no longer crosses her; the change is quick, so that a limb is not seen
+  // through for long. Her limbs as [near, far]
+  function pupOrder(P, mo) {
     const near = [], far = [];
     P.limbs.forEach((l, k) => {
       if (mo) {
@@ -6046,6 +6138,13 @@ body.act-on .hud * { pointer-events: none !important; }
       } else l.w = 0;
       (l.w > 0.004 ? near : far).push(l);
     });
+    return [near, far];
+  }
+  // mo: how she goes (pupMotion), or nothing for a puppet that is not moving on the stage
+  function pupDraw(X, Y, s, mo) {
+    if (pupLite) { pupLiteDraw(X, Y, s); return; }
+    const T = mo ? mo.T : 0, P = pupParts(X, Y, s, T), small = s * sc < 0.42;
+    const [near, far] = pupOrder(P, mo);
     for (const l of far) pupLimb(l, !small);
     // while a near limb is still coming round, it is drawn behind her too, and shows in front only as much as it has come
     for (const l of near) if (l.w < 0.996) pupLimb(l, !small);
@@ -6091,7 +6190,7 @@ body.act-on .hud * { pointer-events: none !important; }
   // a puppet that is fading is drawn whole on a layer of her own and laid down faint, so that her parts do not show through
   // one another
   const pupCv = document.createElement('canvas'), pupCtx = pupCv.getContext('2d');
-  function pupFaint(X, Y, s, alpha, mo) {
+  function pupFaint(X, Y, s, alpha, mo, glass) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let i = 0; i < 13; i++) { x0 = Math.min(x0, X[i]); x1 = Math.max(x1, X[i]); y0 = Math.min(y0, Y[i]); y1 = Math.max(y1, Y[i]); }
     const pad = 13 * s, M = ctx.getTransform();
@@ -6109,17 +6208,82 @@ body.act-on .hud * { pointer-events: none !important; }
     pupCtx.setTransform(M.a, M.b, M.c, M.d, M.e - bx, M.f - by);
     const keep = ctx;
     ctx = pupCtx;
-    try { pupDraw(X, Y, s, mo); } finally { ctx = keep; }
+    try { if (glass) glassDraw(X, Y, s, mo); else pupDraw(X, Y, s, mo); } finally { ctx = keep; }
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = alpha;
     ctx.drawImage(pupCv, 0, 0, w, h, bx, by, w, h);
     ctx.restore();
   }
-  // one puppet from position arrays; a ghost is the same outline, flat and faint
-  function drawBody(X, Y, s, alpha, flat, mo) {
+  // ---------- a glass puppet ----------
+  // She is the same puppet blown in clear glass, and she breaks as glass does. What is behind her shows through her, so
+  // she is drawn as glass is seen: a breath of cool tint over each part; its wall, seen edge on all round it, a bright
+  // line, wider on the side towards the lamp, with a hair of dark outside it, as the rim of a glass has against a bright
+  // window (on the dark cloth it is lost; before a lit door it keeps her shape); the lamp itself as a flat streak on
+  // that side; and the light that goes through her gathered in a crescent inside her far side. Her joints, hands and
+  // feet are beads of frosted glass, so that her shape reads at a glance. Her torso and her head are thick glass: what is
+  // behind them is bent out of sight, as it is behind the torso and the head of the other puppets. All in flat tones
+  // with clean edges, as the other puppets are
+  const GLASS = {
+    tint: 'rgba(200,224,236,0.1)', edge: 'rgba(8,12,16,0.5)', wall: 'rgba(234,244,250,0.66)', caustic: 'rgba(228,242,248,0.3)', hi: 'rgba(255,255,255,0.92)',
+    bead: ['rgba(178,198,210,0.94)', 'rgba(236,244,248,0.97)'], shard: 'rgba(210,230,240,0.42)', glint: [244, 250, 253],
+  };
+  // a ring between q shrunk by k0 and q shrunk by k1 and moved by (mx, my)
+  function glassRing(q, k0, k1, mx, my) { ctx.beginPath(); pupShape(q, 0, 0, k0); pupShape(q, mx, my, k1); ctx.fill('evenodd'); }
+  // what of q shrunk by k is not under the same moved by (mx, my): a crescent inside it
+  function glassCrescent(q, k, mx, my) {
+    ctx.save(); ctx.beginPath(); pupShape(q, 0, 0, k); ctx.clip();
+    ctx.beginPath(); ctx.rect(-1e4, -1e4, 2e4, 2e4); pupShape(q, mx, my, k); ctx.fill('evenodd');
+    ctx.restore();
+  }
+  // the lamp in a part: a flat streak along the lit side of a long one, a small oval on the lit side of a round one
+  function glassStreak(q, r, d, round) {
+    ctx.beginPath();
+    if (q.c) {
+      const c = q.c, u0 = round ? 0.08 : 0.14, u1 = round ? 0.5 : 0.62, o = r * (round ? 0.52 : 0.46), w = r * (round ? 0.12 : 0.16);
+      const x = (u) => c[0] + (c[2] - c[0]) * u + d[0] * o, y = (u) => c[1] + (c[3] - c[1]) * u + d[1] * o;
+      pupShape({ c: [x(u0), y(u0), x(u1), y(u1), w, w * 0.7] }, 0, 0, 0);
+    } else {
+      const e = q.e, R = Math.min(e[2], e[3]), x = e[0] + d[0] * R * 0.5, y = e[1] + d[1] * R * 0.5, a = Math.atan2(d[1], d[0]) + Math.PI / 2;
+      ctx.moveTo(x + Math.cos(a) * R * 0.28, y + Math.sin(a) * R * 0.28); ctx.ellipse(x, y, R * 0.28, R * 0.13, a, 0, PI2);
+    }
+    ctx.fill();
+  }
+  // a bead of frosted glass: the hair of dark round it, its shade tone, then its lit side
+  function glassBead(q, s) {
+    const r = pupR(q), d = pupLit(q), e = 0.32 * s, m = r * 0.26;
+    ctx.fillStyle = GLASS.edge; ctx.beginPath(); pupShape(q, 0, 0, 0); ctx.fill();
+    ctx.fillStyle = GLASS.bead[0]; ctx.beginPath(); pupShape(q, 0, 0, e); ctx.fill();
+    ctx.fillStyle = GLASS.bead[1]; ctx.beginPath(); pupShape(q, d[0] * m, d[1] * m, e + m); ctx.fill();
+  }
+  // one part of her in glass; round: her torso or her head
+  function glassPart(q, s, small, round) {
+    const r = pupR(q), d = pupLit(q), e = 0.32 * s, w = (round ? 0.7 : 0.5) * s, m = (round ? 0.36 : 0.26) * s;
+    ctx.fillStyle = GLASS.tint; ctx.beginPath(); pupShape(q, 0, 0, 0); ctx.fill();
+    if (!small) { ctx.fillStyle = GLASS.caustic; glassCrescent(q, e + w + 0.3 * s, d[0] * r * 0.32, d[1] * r * 0.32); }
+    ctx.fillStyle = GLASS.edge; glassRing(q, 0, e, 0, 0);
+    ctx.fillStyle = GLASS.wall; glassRing(q, e, e + w, -d[0] * m, -d[1] * m);
+    if (!small) { ctx.fillStyle = GLASS.hi; glassStreak(q, r, d, round); }
+  }
+  function glassDraw(X, Y, s, mo) {
+    const T = mo ? mo.T : 0, P = pupParts(X, Y, s, T), small = s * sc < 0.42;
+    const [near, far] = pupOrder(P, mo);
+    const limb = (l) => { glassPart(l.up, s, small); glassPart(l.low, s, small); glassBead(l.end, s); glassBead(l.ball, s); };
+    const outside = (q) => { ctx.beginPath(); ctx.rect(-1e4, -1e4, 2e4, 2e4); pupShape(q, 0, 0, 0); ctx.clip('evenodd'); };
+    ctx.save(); outside(P.head); outside(P.torso);
+    for (const l of far) limb(l);
+    for (const l of near) if (l.w < 0.996) limb(l);
+    ctx.restore();
+    ctx.save(); outside(P.head);
+    glassPart(P.torso, s, small, true);
+    for (const l of near) { ctx.globalAlpha = l.w; limb(l); }
+    ctx.restore();
+    glassPart(P.head, s, small, true);
+  }
+  // one puppet from position arrays; a ghost is the same outline, flat and faint; glass: a puppet of glass
+  function drawBody(X, Y, s, alpha, flat, mo, glass) {
     if (alpha <= 0.003) return;
     if (flat) { ctx.globalAlpha = alpha; ctx.fillStyle = COL.ink; pupOutline(X, Y, s); ctx.globalAlpha = 1; return; }
-    if (alpha < 0.995) { pupFaint(X, Y, s, alpha, mo); return; }
-    pupDraw(X, Y, s, mo);
+    if (alpha < 0.995) { pupFaint(X, Y, s, alpha, mo, glass); return; }
+    if (glass) glassDraw(X, Y, s, mo); else pupDraw(X, Y, s, mo);
   }
   // the same curve the core draws for a string, but from recorded positions
   function pathFrom(ax, ay, bx, by, len) {
@@ -6185,7 +6349,7 @@ body.act-on .hud * { pointer-events: none !important; }
         fromSnap(fb, k); drawBody(GX, GY, s, 0.1 * (back === 4 ? 2 : 1) * fb.meta[k * 2], true);
       }
       if (f.meta[k * 2 + 1] === 2 || f.meta[k * 2 + 1] === 4) continue;
-      fromSnap(f, k); drawBody(GX, GY, s, clamp(f.meta[k * 2], 0, 1), false, pupMotion(world.puppets[k], GX, GY, t));
+      fromSnap(f, k); drawBody(GX, GY, s, clamp(f.meta[k * 2], 0, 1), false, pupMotion(world.puppets[k], GX, GY, t), world.puppets[k].glass);
     }
     if (world.hoops.length) drawHoops(f.t, true, f.ho, false);
     if (world.palms.length) drawPalms(f);
@@ -6264,6 +6428,16 @@ body.act-on .hud * { pointer-events: none !important; }
       } else if (f.kind === 'bubble') {
         ctx.globalAlpha = Math.min(1, a * 1.6) * 0.7; ctx.strokeStyle = f.color; ctx.lineWidth = 0.9;
         ctx.beginPath(); ctx.arc(f.x, f.y, f.size, 0, PI2); ctx.stroke();
+      } else if (f.kind === 'shard') {
+        // a sliver of glass: an uneven thin triangle, turned as it spins, pale and see-through, with one bright edge that
+        // catches the lamp as it turns
+        const s = f.size, c = Math.cos(f.rot), n = Math.sin(f.rot), q = 0.3 + f.form * 0.4;
+        const P = (x, y) => [f.x + x * c - y * n, f.y + x * n + y * c];
+        const a1 = P(s, 0), a2 = P(-0.6 * s, q * s), a3 = P(-0.8 * s, -0.35 * s), gl = 0.5 + 0.5 * Math.cos(f.rot * 2 + f.form * 6);
+        ctx.globalAlpha = clamp(f.life / 0.6, 0, 1);
+        ctx.fillStyle = GLASS.shard; ctx.beginPath(); ctx.moveTo(a1[0], a1[1]); ctx.lineTo(a2[0], a2[1]); ctx.lineTo(a3[0], a3[1]); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(' + GLASS.glint.join(',') + ',' + (0.45 + 0.5 * gl).toFixed(3) + ')'; ctx.lineWidth = 0.6;
+        ctx.beginPath(); ctx.moveTo(a1[0], a1[1]); ctx.lineTo(a2[0], a2[1]); ctx.stroke();
       } else {
         ctx.globalAlpha = a * (f.kind === 'mote' ? 0.8 : 1); ctx.fillStyle = f.color;
         ctx.beginPath(); ctx.arc(f.x, f.y, f.size, 0, PI2); ctx.fill();
@@ -6436,7 +6610,7 @@ body.act-on .hud * { pointer-events: none !important; }
         on = p.mode === 'phys' || (p.mode === 'save' && p.alpha > 0.4);
       }
       if (!s.set) { s.x = x; s.y = y; s.set = true; }
-      if (p.mode !== 'gone' && p.mode !== 'cannon') { const k = 1 - Math.exp(-dt * 5.5); s.x += (x - s.x) * k; s.y += (y - s.y) * k; }
+      if (p.mode !== 'gone' && p.mode !== 'cannon' && !p.broken) { const k = 1 - Math.exp(-dt * 5.5); s.x += (x - s.x) * k; s.y += (y - s.y) * k; }
       s.a += ((on ? 1 : 0) - s.a) * (1 - Math.exp(-dt * (on ? 3.5 : 1.8)));
     });
   }
@@ -6804,11 +6978,12 @@ body.act-on .hud * { pointer-events: none !important; }
       if (rw) {
         if (rw.meta[k * 2 + 1] === 2 || rw.meta[k * 2 + 1] === 4 || rw.meta[k * 2] <= 0.05) return;
         fromSnap(rw, k); X = GX; Y = GY; a = 1;
-      } else if (p.mode === 'gone' || p.mode === 'cannon' || p.alpha <= 0.05) return;
+      } else if (p.mode === 'gone' || p.mode === 'cannon' || p.broken || p.alpha <= 0.05) return;
       // close to the lamp of a door the shadow grows huge and soft, and is lost
       if (door) { const dd = Math.hypot(X[I.HEAD] - door.x, Y[I.HEAD] - door.ly); a *= clamp((dd - 20) / 40, 0, 1); }
       if (a <= 0.02) return;
-      S.globalAlpha = a;
+      // glass throws a lighter shadow: most of the light goes through her
+      S.globalAlpha = a * (p.glass ? 0.45 : 1);
       shadowBody(S, X, Y, p.s, 0, 0);
       S.globalAlpha = 1;
     });
@@ -7484,7 +7659,7 @@ body.act-on .hud * { pointer-events: none !important; }
     if (world.hoops.some((h) => h.done)) { drawHoops(world.t, false, null, true); drawHoops(world.t, true, null, true); }
     // where light is the rule the puppets carry no light of their own (it would wake every hook they pass), so they
     // show in the dark as faintly as the threads do
-    if (world.lightRule) for (const p of world.puppets) if (p.mode !== 'gone' && p.alpha > 0) drawBody(p.x, p.y, p.s, 0.42 * fade * clamp(p.alpha, 0, 1), false, pupMotion(p, p.x, p.y, t));
+    if (world.lightRule) for (const p of world.puppets) if (p.mode !== 'gone' && !p.broken && p.alpha > 0) drawBody(p.x, p.y, p.s, 0.42 * fade * clamp(p.alpha, 0, 1), false, pupMotion(p, p.x, p.y, t), p.glass);
     drawDoor(t);
   }
 
@@ -7592,8 +7767,8 @@ body.act-on .hud * { pointer-events: none !important; }
   const PER_CHAPTER = 12;
   const CHAPTERS = [
     { name: 'Threads', diary: 'One fell through the door. An accident.', nu: 'the cut; one swipe across two threads; order; the pendulum; the slide; a marionette on four threads', feat: 'every level has a stage of its own: a switchback of slides, a wall with a narrow window; by the end two and three puppets, flying towards each other' },
-    { name: 'Hooks', diary: 'They fall on their own. I’ll hang hooks — let them hang again.', nu: 'a hook on a thread that catches a free puppet; the peg; a hook under a shelf; and the trapeze — a bar on threads with a loop beneath', feat: 'a hook brakes the flight and chooses the path; changes from hook to hook, a leap from pendulum to trapeze; the first stages wider than the screen' },
-    { name: 'Trampolines', diary: 'I’ll make the floor soft. Let them bounce back to me.', nu: 'the trampoline; the golden string — pull it back and let go, and it throws the puppet across itself; a grey ledge on golden springs; the hoop, which shows the way and lights up when she flies through it', feat: 'the deeper you pull, the farther the string throws: toss a puppet to a hook, onto a trampoline or onto another string; a throw on a tether; two puppets crossing in the air; three strings in a row over the abyss' },
+    { name: 'Hooks', diary: 'They fall on their own. I’ll hang hooks — let them hang again.', nu: 'a hook on a thread that catches a free puppet; the peg; a hook under a shelf; the trapeze — a bar on threads with a loop beneath; and the glass puppet, who breaks in a long fall', feat: 'a hook brakes the flight and chooses the path; changes from hook to hook, a leap from pendulum to trapeze; a hook lets the glass puppet down gently; the first stages wider than the screen' },
+    { name: 'Trampolines', diary: 'I’ll make the floor soft. Let them bounce back to me.', nu: 'the trampoline; the golden string — pull it back and let go, and it throws the puppet across itself; a grey ledge on golden springs; the hoop, which shows the way and lights up when she flies through it', feat: 'the deeper you pull, the farther the string throws: toss a puppet to a hook, onto a trampoline or onto another string; a throw on a tether; two puppets crossing in the air; a soft throw for the glass one; three strings in a row over the abyss' },
     { name: 'Together', diary: 'I’ll tie them together — let them drag each other down.', nu: 'the battering sandbag; linked pairs; the double pendulum; the seesaw; buttons and gates; a floor that appears; two buttons at once; a grey cable with a lock', feat: 'puppets and sandbags help each other: a sandbag sets a puppet swinging and opens the way, the seesaw launches, one puppet holds a wall open for another' },
     { name: 'Elastic and Balloons', diary: 'Elastic will bring any of them back.', nu: 'the elastic: a lift on an elastic, the slingshot, the rubber hook, an elastic between two puppets; the balloon pulls upward, rolls along a sloping ceiling, presses a button from below; the fan blows where it faces; the wings — off one side of the stage and back in from the other', feat: 'for the first time a puppet can fly higher than where she started, or drift down slowly under a balloon parachute; a wind switched on by a button; a hatch in the ceiling' },
     { name: 'The Control Bar', diary: 'I’ll work them myself.', nu: 'carriages, wheels, moving platforms and doors, the lift, a button that starts a machine; the jolt — the control bar is yanked up and the puppet flies; the carriage in your hand — lead it by the white ring, with a puppet or a hook', feat: 'the stage moves by itself: aim at a moving target and catch the rhythm; leaps from wheel to wheel and from wheel to string; a round dance of three puppets on one wheel' },
@@ -7653,6 +7828,15 @@ body.act-on .hud * { pointer-events: none !important; }
     ['Floor-to-be', 'on a button', (c) => { c.dash(10, 60, 74, 60, COL.cable, 1.6); c.door(42, 58, 0.3); }],
     ['Button', 'weigh down', (c) => { c.line(10, 56, 74, 56, COL.thing, 9); c.line(24, 51.2, 60, 51.2, COL.bar, 7); c.line(26, 49, 58, 49, COL.light, 5); }],
     ['Trampoline', 'bounces up', (c) => { c.line(14, 56, 14, 44, COL.thing, 6); c.line(70, 56, 70, 44, COL.thing, 6); c.curve(14, 44, 42, 54, 70, 44, COL.light, 3); }],
+    ['Glass', 'breaks if dropped', (c) => {
+      // a glass puppet; on the ledge below, the slivers of one that fell
+      c.line(42, 0, 42, 22, COL.thread, 1.6); c.pup(42, 22, true);
+      c.line(10, 76, 74, 76, COL.thing, 6);
+      for (const [x, y, r] of [[20, 71.4, 0.4], [27, 71.8, 2.2], [56, 71.5, 1.2], [63, 71.8, 2.8], [34, 72, 4.1]]) {
+        const a = 2.8, k = Math.cos(r), n = Math.sin(r), P = [[x + a * k, y + a * n], [x - a * 0.6 * k - a * 0.45 * n, y - a * 0.6 * n + a * 0.45 * k], [x - a * 0.8 * k + a * 0.35 * n, y - a * 0.8 * n - a * 0.35 * k]];
+        c.poly(P, GLASS.shard); c.line(P[0][0], P[0][1], P[1][0], P[1][1], 'rgba(244,250,253,0.9)', 0.6);
+      }
+    }],
     ['Trapeze', 'loop grabs', (c) => { c.line(28, 0, 28, 40, COL.thread, 1.4); c.line(56, 0, 56, 40, COL.thread, 1.4); c.line(24, 40, 60, 40, COL.thing, 6); c.line(42, 43, 42, 50, COL.thread, 1.4); c.ring(42, 54, 4.5, COL.thread, 1.5); }],
     ['Balance', 'tips over', (c) => { c.line(42, 0, 30, 28, COL.thread, 1.3); c.line(42, 0, 54, 28, COL.thread, 1.3); c.line(10, 28, 74, 28, COL.thing, 5); c.line(12, 28, 12, 50, COL.thread, 1.3); c.dot(12, 58, 8, COL.thing); c.line(72, 28, 72, 40, COL.thread, 1.3); c.pup(72, 40); }],
     ['Wind', 'blows ahead', (c) => {
@@ -7720,11 +7904,11 @@ body.act-on .hud * { pointer-events: none !important; }
         try { fn(); } finally { ctx = keep; spots.push(...sp); }
       },
       // a small puppet hanging by both hands from (x, y)
-      pup(x, y) {
+      pup(x, y, glass) {
         LEG_POSE.forEach((q, i) => { LX[i] = x + q[0]; LY[i] = y + q[1]; });
         const keep = ctx;
         ctx = g;
-        try { drawBody(LX, LY, 0.4, 1, false); } finally { ctx = keep; }
+        try { drawBody(LX, LY, 0.4, 1, false, null, glass); } finally { ctx = keep; }
       },
       door(x, y, a) {
         const w = 22, h = 34, x0 = x - w / 2, top = y - h, r = w / 2;
@@ -7833,7 +8017,7 @@ body.act-on .hud * { pointer-events: none !important; }
     const out = [];
     LEVELS.forEach((lv, li) => {
       if (best[lv.id] == null) return;
-      lv.puppets.forEach((d, pi) => out.push({ li, pi, fresh: !seen[lv.id] }));
+      lv.puppets.forEach((d, pi) => out.push({ li, pi, fresh: !seen[lv.id], glass: !!d.glass }));
     });
     return out;
   }
@@ -7965,7 +8149,7 @@ body.act-on .hud * { pointer-events: none !important; }
       cy += Math.sin(t * 1.6 + c.ph) * 0.5;
     }
     for (let i = 0; i < 13; i++) { WX[i] = x + pose[i][0] * k; WY[i] = cy + pose[i][1] * k; }
-    drawBody(WX, WY, k, 1, false);
+    drawBody(WX, WY, k, 1, false, null, c.glass);
   }
   // the door of the theatre they all came out of, standing with the nearest row at the start of the field
   function drawTheatreDoor(x, foot) {
