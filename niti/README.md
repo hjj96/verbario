@@ -155,18 +155,21 @@
 заметками), реквизит, карточка победы, которая заканчивает акт; печатает, что проверено: стрелки, свайп и тап после него, Esc
 и фокус, запомненные новости. `N` — сколько первых уровней пройдено (48), `FRESH` — сколько последних из них ещё не показаны (3).
 
-## Натив (iOS): движок на Swift
+## Натив (iOS): движок и холст на Swift
 
-`native/NitiCore` — Swift-пакет (iOS 16+, macOS 13+, собирается и на Linux): движок `src/core.js`, перенесённый строка в
-строку, и уровни (`Sources/NitiCore/Resources/levels.json`). Шаг за шагом он считает то же, что веб-версия, до последнего
-бита: состояние мира и события на каждом шаге совпадают на всех уровнях — решения, неверные попытки, прогон без действий и
-случайный игрок (свайпы, тапы, ручки, струны, каретки в случайные моменты), с хвостами разрезанных нитей и без.
+`native/Niti` — Swift-пакет (iOS 16+, macOS 13+, собирается и на Linux).
+
+`NitiCore` — движок `src/core.js`, перенесённый строка в строку, и уровни (`Sources/NitiCore/Resources/levels.json`). Шаг
+за шагом он считает то же, что веб-версия, до последнего бита: состояние мира и события на каждом шаге совпадают на всех
+уровнях — решения, неверные попытки, прогон без действий и случайный игрок (свайпы, тапы, ручки, струны, каретки в
+случайные моменты), с хвостами разрезанных нитей и без.
 
 - Правка `src/core.js` или уровней повторяется здесь: уровни — `node native/tools/export-levels.js`, движок — руками в
-  Swift, затем новые отпечатки: `node native/tools/jstrace.js --all --digests native/NitiCore/Tests/NitiCoreTests/Resources/web-traces.txt --fuzz 4`.
-- `swift test -c release` (в `native/NitiCore`) — решения проходят уровни со всеми искрами, неверные попытки
-  проваливаются, все прогоны совпадают с веб-версией по отпечаткам, математика даёт ответы V8. В отладочной сборке
-  сверяются только решения и один случайный игрок (она раз в десять медленнее).
+  Swift, затем новые отпечатки: `node native/tools/jstrace.js --all --digests native/Niti/Tests/NitiCoreTests/Resources/web-traces.txt --fuzz 4`.
+- `swift test -c release` (в `native/Niti`) — решения проходят уровни со всеми искрами, неверные попытки
+  проваливаются, все прогоны совпадают с веб-версией по отпечаткам, математика даёт ответы V8, тестовая карточка холста
+  совпадает с нарисованной в Chromium. В отладочной сборке сверяются только решения и один случайный игрок (она раз в
+  десять медленнее).
 - `swift build -c release`, затем `.build/release/nititrace all --digests FILE` — сверка по отпечаткам из любого файла
   (например, `--fuzz 24` — большая серия случайных игроков).
 - Где разошлись: `node native/tools/jstrace.js --all --out DIR --fuzz 4` и `nititrace all --ref DIR --fuzz 4` —
@@ -175,3 +178,19 @@
 - Математика: V8 считает sin, cos, atan, atan2 и exp по fdlibm, а системные библиотеки иногда расходятся с ним в последнем
   бите; `Sources/NitiCore/JSMath.swift` — перенос fdlibm из V8 (лицензии в `native/licenses`, их нужно показать в
   приложении). hypot, round, min, max — по правилам V8 и JS.
+
+`NitiDraw` — холст по правилам Canvas 2D (`Canvas`): пути строятся так же, как в Chromium (дуги и их углы, эллипсы,
+`arcTo`, кривые, `rect`, продолжение после `closePath`), стили и их проверка, пунктир, градиенты, прозрачность, режимы
+наложения, обрезка, внеэкранные холсты и `drawImage`. Рисуют бэкенды: Core Graphics на iPhone и Mac (`CGCanvas`) и Cairo
+на Linux (`NitiCairo`, только для проверок в этой среде). `CanvasScript` — команды холста списком в JSON, `FrameDiff` —
+сравнение кадров: средняя разница, доля пикселей с разницей больше 32 и 64, доля разницы, пережившей размытие (то, что
+видно глазом, а не края сглаживания), и где она.
+
+- `node native/tools/cardshot.js native/tools/cards/basic.json OUT.png [W H DPR]` — карточка-проверка холста в Chromium
+  (Playwright, по умолчанию 400×300 при DPR 2); в `native/Niti` на Linux `swift run -c release nitishot card
+  ../tools/cards/basic.json OUT.png` — та же карточка через Cairo, `nitishot diff A.png B.png OUT.png` — A | B | разница
+  (красным — что пережило размытие). Эталон из Chromium — `Tests/NitiDrawTests/Resources/card-basic-web.png`, тест рисует
+  карточку через Core Graphics на Mac и через Cairo на Linux и сравнивает с ним.
+- Проверка на Mac: `.github/workflows/niti-native.yml` в корне репозитория — на каждый пуш в ветки `claude/**`, который
+  затрагивает `niti/native`, Mac с Apple silicon прогоняет тесты (release) и собирает `NitiDraw` для iOS; итоги —
+  аннотациями проверки (`gh api repos/OWNER/REPO/commits/SHA/check-runs`, затем `.../check-runs/ID/annotations`).

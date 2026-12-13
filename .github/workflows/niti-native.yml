@@ -1,6 +1,7 @@
-# niti-native: builds and tests the native engine (niti/native/NitiCore) on a Mac with Apple silicon, where the app
-# will run: the physics there must be the web build's to the last bit, as on Linux. The results come back as
-# annotations of the check run: the toolchain, the test summary and any errors.
+# niti-native: tests the native app's package (niti/native/Niti) on a Mac with Apple silicon, where the app will run.
+# The engine's physics there must be the web build's to the last bit, as on Linux; the canvas (Core Graphics) must draw
+# the test card as Chromium does; the drawing code must build for iOS. The results come back as annotations of the
+# check run: the toolchain, the test summary, the canvas comparison and any errors.
 name: niti-native
 
 on:
@@ -17,18 +18,26 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Toolchain
         run: |
           echo "::notice title=toolchain::$(uname -m), macOS $(sw_vers -productVersion), $(xcodebuild -version | head -1), $(swift --version 2>&1 | head -1)"
-      - name: Test NitiCore (release)
-        working-directory: niti/native/NitiCore
+      - name: Test (release)
+        working-directory: niti/native/Niti
         run: |
           set -o pipefail
           swift test -c release 2>&1 | tee test.log
+      - name: Build for iOS
+        working-directory: niti/native/Niti
+        run: |
+          set -o pipefail
+          xcodebuild build -scheme NitiDraw -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -quiet 2>&1 | tee ios.log
+          echo "::notice title=ios::NitiCore and NitiDraw build for iOS"
       - name: Results as annotations
         if: always()
-        working-directory: niti/native/NitiCore
+        working-directory: niti/native/Niti
         run: |
           grep -E "Executed [0-9]+ tests" test.log | tail -1 | sed 's/^[[:space:]]*/::notice title=tests::/' || true
+          grep -E "^card:" test.log | sed 's/^/::notice title=canvas::/' || true
           grep -E "error:|failed|differs" test.log | head -40 | sed 's/^/::error::/' || true
+          grep -E "error:" ios.log 2>/dev/null | head -20 | sed 's/^/::error title=ios::/' || true

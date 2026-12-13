@@ -3,7 +3,7 @@
 // usage: node native/tools/export-levels.js
 const fs = require('fs'), path = require('path');
 const L = require(path.join(__dirname, '../../src/levels.js'));
-const out = path.join(__dirname, '../NitiCore/Sources/NitiCore/Resources/levels.json');
+const out = path.join(__dirname, '../Niti/Sources/NitiCore/Resources/levels.json');
 const text = JSON.stringify(L);
 // the levels must be plain data: what JSON cannot carry would be lost on the way
 const back = JSON.parse(text);
