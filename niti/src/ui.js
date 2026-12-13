@@ -1057,7 +1057,7 @@
   const RES_TOP = 56;
   function showResult() {
     const got = world.sparks.filter((s) => s.taken).length, of = world.sparks.length;
-    const prev = best[level.id];
+    const prev = best[level.id], ci = level.ch - 1, wasDone = actInfo(ci).done;
     if (prev == null || got > prev) { best[level.id] = got; store.set('best', best); }
     Sound.arp(keyOf(level).arp);
     $('res-title').textContent = 'Free';
@@ -1065,8 +1065,9 @@
     const meta = sparksWords(got, of) + ' · ' + cutsWords(world.cuts);
     $('res-meta').textContent = meta[0].toUpperCase() + meta.slice(1);
     $('btn-next').textContent = idx === LEVELS.length - 1 ? 'Levels' : 'Next';
-    const nFree = LEVELS.reduce((n, lv) => n + (best[lv.id] != null ? lv.puppets.length : 0), 0);
-    $('res-freed').textContent = 'In the World of the Free: ' + nFree + (seen[level.id] ? '' : ' · see the programme');
+    // how many are free in all, and the act's thread when this win is the last of its act
+    const fc = freeCount(), ai = actInfo(ci);
+    $('res-freed').textContent = fc.free + ' of ' + fc.total + ' set free' + (ai.n && ai.done === ai.n && wasDone < ai.n ? ' · Act ' + ACT_WORDS[ci] + '’s thread is cut' : '');
     const rd = $('res-diary');
     rd.hidden = true;
     if (idx === 0) {
@@ -1079,7 +1080,7 @@
       if (!reduced) { drapeT = clock; drapeClose = true; }
       $('res-title').textContent = 'All Free';
       $('res-meta').textContent = 'The last thread is cut';
-      $('res-freed').textContent = 'Thank you for playing · in the World of the Free: ' + nFree;
+      $('res-freed').textContent = 'Thank you for playing · ' + (fc.free >= fc.total ? 'all ' + fc.total : fc.free + ' of ' + fc.total) + ' set free';
       $('res-diary-page').hidden = true;
       $('res-diary-text').textContent = 'But someone holds the puppeteer’s strings, too.'; rd.hidden = false;
     }
@@ -1586,7 +1587,15 @@
 
   window.addEventListener('keydown', (e) => {
     Sound.init();
-    if (!$('menu').hidden) { if (e.key === 'Escape') closeMenu(); return; }
+    if (!$('menu').hidden) {
+      // Esc steps back to the doors, and from the doors closes the programme; the arrows turn the acts
+      if (e.key === 'Escape') { if (page === 'doors') closeMenu(); else showPage('doors'); e.preventDefault(); }
+      else if (page === 'act' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        const k = pageAct + (e.key === 'ArrowRight' ? 1 : -1);
+        if (k >= 0 && k < CHAPTERS.length) { showPage('act', k); e.preventDefault(); }
+      }
+      return;
+    }
     const k = e.key;
     if (state === 'act') { skipAct(); e.preventDefault(); return; }
     if (state === 'cameo' && k !== 'Escape') { endCameo(); e.preventDefault(); return; }
@@ -3365,13 +3374,11 @@
     limb: [[0.72, 0, 0], [1, 0.25, 0.25]], // a limb's tones from the shade in, as the round ones are given
   };
   const BODY = { ink: 255, joint: 189, limb: 130 };
-  let pupK = 1; // how bright she is: the far rows of the field of the freed are darker
-  let pupLite = false; // many small puppets at once (the field of the freed): no shadows thrown from one part on another
   // a warm white and warm greys, as the glove's ivory is, its shade a little warmer still
   const PUP_TINT = [[1, 0.992, 0.975], [1, 0.98, 0.95]];
   const pupGrey = (v, shade) => {
     const t = PUP_TINT[shade ? 1 : 0];
-    return 'rgb(' + Math.round(clamp(v * t[0] * pupK, 0, 255)) + ',' + Math.round(clamp(v * t[1] * pupK, 0, 255)) + ',' + Math.round(clamp(v * t[2] * pupK, 0, 255)) + ')';
+    return 'rgb(' + Math.round(clamp(v * t[0], 0, 255)) + ',' + Math.round(clamp(v * t[1], 0, 255)) + ',' + Math.round(clamp(v * t[2], 0, 255)) + ')';
   };
   // how she goes, for the drawing only: where her torso was, how fast it goes, and how far round she is turned (+1 when
   // she goes to our right: the limbs on our left come towards the eye)
@@ -3516,34 +3523,6 @@
     }
     pupTones([l.ball], BODY.joint * tone, 0, 0, 0);
   }
-  // many small puppets at once (the field of the freed): the same two tones, but every limb, the torso and the head in
-  // a few strokes and fills, the way the puppets were once drawn, and no shadows from one part on another
-  function pupLiteDraw(X, Y, s) {
-    const v = BODY.limb, j = BODY.joint, w = 7.8 * s, d = PUP.limb[1][1] * w / 2;
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    // each limb lit across it, as it is in the full drawing (from its shoulder or hip to its hand or foot)
-    const limbs = (k) => {
-      ctx.beginPath();
-      for (const L of LIMBS) {
-        const o = k ? pupLit({ c: [X[L[0]], Y[L[0]], X[L[2]], Y[L[2]]] }) : LIT0, dx = o[0] * k, dy = o[1] * k;
-        ctx.moveTo(X[L[0]] + dx, Y[L[0]] + dy); ctx.lineTo(X[L[1]] + dx, Y[L[1]] + dy); ctx.lineTo(X[L[2]] + dx, Y[L[2]] + dy);
-      }
-      ctx.stroke();
-    };
-    ctx.strokeStyle = pupGrey(v * PUP.limb[0][0], true); ctx.lineWidth = w; limbs(0);
-    ctx.strokeStyle = pupGrey(v); ctx.lineWidth = w - 2 * d; limbs(d);
-    const R = PUP.arm[4] * s, dj = R * PUP.rim;
-    const balls = (dx, dy, r) => { ctx.beginPath(); for (const L of LIMBS) { const x = X[L[1]] + dx, y = Y[L[1]] + dy; ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, PI2); } ctx.fill(); };
-    ctx.fillStyle = pupGrey(j * PUP.dark, true); balls(0, 0, R);
-    ctx.fillStyle = pupGrey(j); balls(GLX * dj, GLY * dj, R - dj);
-    const sx = (X[I.LS] + X[I.RS]) / 2, sy = (Y[I.LS] + Y[I.RS]) / 2, hx = (X[I.LP] + X[I.RP]) / 2, hy = (Y[I.LP] + Y[I.RP]) / 2;
-    const rt = 10.3 * s, dt = rt * PUP.rim, lt = pupLit({ c: [sx, sy, hx, hy] });
-    ctx.strokeStyle = pupGrey(BODY.ink * PUP.dark, true); ctx.lineWidth = 2 * rt; line(sx, sy, hx, hy);
-    ctx.strokeStyle = pupGrey(BODY.ink); ctx.lineWidth = 2 * (rt - dt); line(sx + lt[0] * dt, sy + lt[1] * dt, hx + lt[0] * dt, hy + lt[1] * dt);
-    const rh = 8 * s, dh = rh * PUP.rim;
-    ctx.fillStyle = pupGrey(BODY.ink * PUP.dark, true); ctx.beginPath(); ctx.arc(X[I.HEAD], Y[I.HEAD], rh, 0, PI2); ctx.fill();
-    ctx.fillStyle = pupGrey(BODY.ink); ctx.beginPath(); ctx.arc(X[I.HEAD] + GLX * dh, Y[I.HEAD] + GLY * dh, rh - dh, 0, PI2); ctx.fill();
-  }
   // the shadow of the shapes `from`, moved by (ox, oy) and shrunk by k, on the shapes `onto` only
   function pupCast(onto, from, ox, oy, k, a) {
     ctx.save();
@@ -3571,7 +3550,6 @@
   }
   // mo: how she goes (pupMotion), or nothing for a puppet that is not moving on the stage
   function pupDraw(X, Y, s, mo) {
-    if (pupLite) { pupLiteDraw(X, Y, s); return; }
     const T = mo ? mo.T : 0, P = pupParts(X, Y, s, T), small = s * sc < 0.42;
     const [near, far] = pupOrder(P, mo);
     for (const l of far) pupLimb(l, !small);
@@ -5360,55 +5338,271 @@
       drawLegendTile(cv, draw);
     }
   }
-  function buildMenu() {
-    buildLegend();
-    const box = $('chapters');
-    box.innerHTML = '';
-    CHAPTERS.forEach((chp, ci) => {
-      const sec = document.createElement('section');
-      sec.className = 'chapter';
-      const mine = LEVELS.filter((lv) => lv.ch === ci + 1), made = mine.length, done = mine.filter((lv) => best[lv.id] != null).length;
-      // an act opens the way the curtain names it: its number in words, its name, a line from the diary, how far you are
-      const head = document.createElement('header');
-      head.className = 'act-head';
-      const sm = document.createElement('small'), h = document.createElement('h3'), cnt = document.createElement('span');
-      sm.textContent = 'Act ' + ACT_WORDS[ci];
-      h.textContent = chp.name;
-      cnt.className = 'count';
-      cnt.textContent = made ? (done ? done + ' of ' + made + ' done' : made + ' ' + plural(made, 'level', 'levels')) : 'to come';
-      head.appendChild(sm); head.appendChild(h);
-      if (chp.diary) {
-        const pg = document.createElement('p');
-        pg.className = 'chapter-diary';
-        pg.textContent = chp.diary;
-        head.appendChild(pg);
+  // ---------- the programme: the acts are ten doors ----------
+  // each door is lit from its threshold as far as its act is played, and a red thread hangs before it until the act is
+  // done; then the thread is cut. What has changed since the programme was last looked at is shown as it comes into
+  // view: the light rises to where it now stands, and the thread of an act just finished is snipped. A door opens its
+  // act as a page of its own; the cast and the props are a page too
+  let seen = store.get('seen', {});
+  let page = 'doors', pageAct = 0, doorsY = 0, doorRaf = 0, doorLast = 0, doorIO = null, swipedAt = 0;
+  const doorArt = [];
+  const DOOR_H = 96, LIGHT_T = 1.1, SNIP_T = 1.3, FALL_T = 0.7;
+  const hash01 = (k) => { const s = Math.sin(k * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+  // an act: its levels, how many of them are passed, and how many of those its door has already shown
+  function actInfo(ci) {
+    const mine = [];
+    LEVELS.forEach((lv, li) => { if (lv.ch === ci + 1) mine.push(li); });
+    const won = mine.filter((li) => best[LEVELS[li].id] != null);
+    return { mine, n: mine.length, done: won.length, shown: won.filter((li) => seen[LEVELS[li].id]).length, cur: mine.includes(idx) };
+  }
+  // the puppets set free, of all there are in the play
+  function freeCount() {
+    let free = 0, total = 0;
+    LEVELS.forEach((lv) => { total += lv.puppets.length; if (best[lv.id] != null) free += lv.puppets.length; });
+    return { free, total };
+  }
+  const doneText = (done, n) => (!n ? 'to come' : done ? done + ' of ' + n : n + ' ' + plural(n, 'level', 'levels'));
+  // a door of the theatre, as on the stage: an arch, dark until its act is begun, then lit from the threshold up
+  function doorPic(g, dx, floor, dw, dh, lit) {
+    const x0 = dx - dw / 2, top = floor - dh, r = dw / 2;
+    const path = () => { g.beginPath(); g.moveTo(x0, floor); g.lineTo(x0, top + r); g.arc(dx, top + r, r, Math.PI, 0); g.lineTo(x0 + dw, floor); g.closePath(); };
+    if (lit > 0) {
+      // its light spills round it: an oval glow that dies out inside the picture, whatever its size
+      const W2 = g.canvas.width / (g.getTransform().a || 1), H2 = g.canvas.height / (g.getTransform().d || 1);
+      const cy = floor - dh * 0.42, rx = Math.min(dh * 1.9, dx - 2, W2 - dx - 2), ry = Math.min(dh * 1.25, cy - 2, H2 - cy - 2);
+      if (rx > 4 && ry > 4) {
+        g.save(); g.translate(dx, cy); g.scale(1, ry / rx);
+        const halo = g.createRadialGradient(0, 0, 0, 0, 0, rx);
+        halo.addColorStop(0, 'rgba(255,255,255,' + (0.13 * lit).toFixed(3) + ')'); halo.addColorStop(0.55, 'rgba(255,255,255,' + (0.05 * lit).toFixed(3) + ')'); halo.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = halo; g.fillRect(-rx, -rx, rx * 2, rx * 2);
+        g.restore();
       }
-      head.appendChild(cnt);
-      sec.appendChild(head);
-      const about = document.createElement('div');
-      about.className = 'chapter-about';
-      about.innerHTML = '<span><b>New:</b> ' + chp.nu + '</span><span><b>Highlights:</b> ' + chp.feat + '</span>';
-      sec.appendChild(about);
-      LEVELS.forEach((lv, li) => {
-        if (lv.ch !== ci + 1) return;
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'lvl' + (li === idx ? ' current' : '');
-        const got = best[lv.id];
-        b.innerHTML =
-          '<span class="n">' + String(li + 1).padStart(2, '0') + '</span>' +
-          '<span class="t">' + lv.name + '</span>' +
-          '<span class="stars" aria-label="' + (got == null ? 'not yet played' : 'sparks ' + got + ' of ' + lv.sparks.length) + '">' + starsHTML(got || 0, lv.sparks.length) + '</span>' +
-          '<span class="note">' + lv.note + '</span>' +
-          '<span class="win">Window: ' + lv.win + ' · melody: ' + phraseOf(lv) + '</span>';
-        b.addEventListener('click', () => { closeMenu(); load(li); });
-        sec.appendChild(b);
-      });
-      box.appendChild(sec);
+    }
+    g.fillStyle = '#0c0c0c'; path(); g.fill();
+    if (lit > 0) {
+      g.save(); path(); g.clip();
+      const lg = g.createLinearGradient(0, top, 0, floor);
+      lg.addColorStop(0, '#dedee2'); lg.addColorStop(0.55, '#f4f4f6'); lg.addColorStop(1, '#ffffff');
+      g.fillStyle = lg; g.fillRect(x0 - 1, floor - (dh + 1) * lit, dw + 2, (dh + 1) * lit);
+      g.restore();
+    }
+    g.strokeStyle = lit >= 1 ? COL.ink : lit > 0 ? '#9a9a9a' : '#4a4a4a'; g.lineWidth = 1.4; g.lineJoin = 'round'; path(); g.stroke();
+  }
+  // a door at the moment t of its showing (t null: not shown yet, so as it was when last looked at)
+  function drawDoor(a) {
+    const g = a.g, w = a.w, h = DOOR_H, d = Math.min(2, window.devicePixelRatio || 1);
+    if (!w) return;
+    const t = a.t == null ? 0 : Math.max(0, a.t), k = smooth01(clamp(t / LIGHT_T, 0, 1));
+    g.setTransform(d, 0, 0, d, 0, 0);
+    g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+    const floor = h - 14, dx = w / 2;
+    doorPic(g, dx, floor, 34, 56, a.from + (a.to - a.from) * k);
+    g.strokeStyle = COL.thing; g.lineWidth = 5; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(dx - 30, floor + 2.5); g.lineTo(dx + 30, floor + 2.5); g.stroke();
+    // the thread before the door: whole while the act is still to pass, cut short once it is done
+    const tx = Math.round(dx + (hash01(a.ci + 3) - 0.5) * 10) + 0.5, stub = 7 + 4 * hash01(a.ci), low = floor - 8;
+    const cut = !a.whole && (!a.snip || t >= SNIP_T);
+    g.strokeStyle = COL.thread; g.lineWidth = 1.4; g.lineCap = 'butt';
+    g.beginPath(); g.moveTo(tx, 0); g.lineTo(tx, cut ? stub : low); g.stroke();
+    if (a.snip && t >= SNIP_T) {
+      // the snip: a spark where it parts, and the rest of the thread falling away
+      const s = t - SNIP_T;
+      if (s < FALL_T) {
+        const y = 450 * s * s;
+        g.globalAlpha = 1 - s / FALL_T;
+        g.beginPath(); g.moveTo(tx, stub + 1.5 + y); g.lineTo(tx, low + y); g.stroke();
+        g.globalAlpha = 1;
+      }
+      if (s < 0.22) { g.fillStyle = 'rgba(255,255,255,' + (1 - s / 0.22).toFixed(3) + ')'; g.beginPath(); g.arc(tx, stub, 1.8, 0, PI2); g.fill(); }
+    }
+    // the count under it keeps up with the light
+    const c = Math.round(a.c0 + (a.c1 - a.c0) * k);
+    if (c !== a.c) { a.c = c; a.pc.textContent = doneText(c, a.n); }
+  }
+  function doorFrame(now) {
+    doorRaf = 0;
+    if ($('menu').hidden) { doorLast = 0; return; }
+    const dt = Math.min(0.05, (now - (doorLast || now)) / 1000); doorLast = now;
+    let more = false;
+    for (const a of doorArt) {
+      if (a.t == null || a.t >= a.end) continue;
+      const was = a.t;
+      a.t = Math.min(a.end, a.t + dt);
+      // a thread cut sings, as on the stage: the top note of the act's own chord
+      if (a.snip && was < SNIP_T && a.t >= SNIP_T) Sound.pluckHz(hz((KEYS[a.ci + 1] || KEYS[1]).arp[3]), W * (a.ci % 2 ? 0.62 : 0.38), 0.3);
+      drawDoor(a);
+      if (a.t < a.end) more = true;
+    }
+    if (more) doorRaf = requestAnimationFrame(doorFrame); else doorLast = 0;
+  }
+  // a door with news begins to show it a moment after it comes into view; doors that come in together take turns
+  function playDoor(a, k) {
+    if (a.t != null) return;
+    a.t = -0.25 - 0.18 * (k || 0);
+    if (!doorRaf) { doorLast = 0; doorRaf = requestAnimationFrame(doorFrame); }
+  }
+  function watchDoors() {
+    if (doorIO) { doorIO.disconnect(); doorIO = null; }
+    const wait = doorArt.filter((a) => a.t == null);
+    if (!wait.length) return;
+    if (!('IntersectionObserver' in window)) { wait.forEach(playDoor); return; }
+    // in view: most of it below the band of the head, inside the programme
+    doorIO = new IntersectionObserver((ents, obs) => {
+      let k = 0;
+      for (const e of ents) {
+        if (!e.isIntersecting) continue;
+        obs.unobserve(e.target);
+        const a = doorArt.find((q) => q.cell === e.target);
+        if (a) playDoor(a, k++);
+      }
+    }, { root: $('menu'), rootMargin: '-56px 0px 0px 0px', threshold: 0.6 });
+    wait.forEach((a) => doorIO.observe(a.cell));
+  }
+  function buildDoors() {
+    const box = $('doors');
+    box.innerHTML = '';
+    doorArt.length = 0;
+    const fc = freeCount();
+    $('free-sum').textContent = fc.free + ' of ' + fc.total + ' set free';
+    CHAPTERS.forEach((chp, ci) => {
+      const info = actInfo(ci), all = info.n > 0 && info.done === info.n, b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'door' + (info.cur ? ' cur' : '') + (all ? ' done' : '');
+      b.setAttribute('aria-label', 'Act ' + ACT_WORDS[ci] + ', ' + chp.name + ': ' + (info.done ? info.done + ' of ' + info.n + ' levels done' : doneText(0, info.n)));
+      b.innerHTML = '<small>Act ' + ACT_WORDS[ci] + '</small><canvas aria-hidden="true"></canvas><span class="nm">' + chp.name + '</span><span class="pc"></span>';
+      b.addEventListener('click', () => showPage('act', ci));
+      box.appendChild(b);
+      const cv = b.querySelector('canvas');
+      const a = {
+        ci, cell: b, cv, g: cv.getContext('2d'), w: 0, nm: b.querySelector('.nm'), pc: b.querySelector('.pc'), n: info.n, c0: info.shown, c1: info.done, c: -1,
+        from: info.n ? info.shown / info.n : 0, to: info.n ? info.done / info.n : 0, whole: !all, snip: all && info.shown < info.n, t: null,
+      };
+      a.end = a.snip ? SNIP_T + FALL_T : LIGHT_T;
+      if (info.done === info.shown || reduced) a.t = a.end;
+      doorArt.push(a);
     });
-    $('btn-sound').textContent = muted ? 'Sound: off' : 'Sound: on';
-    $('btn-ghost').textContent = ghostOn ? 'Last-try ghost: on' : 'Last-try ghost: off';
-    applyNotes();
+  }
+  // the canvases follow the width of their cells (they can be measured only while the doors are on view)
+  function sizeDoors() {
+    const d = Math.min(2, window.devicePixelRatio || 1);
+    // names side by side keep one height, so that the counts under them stand in a line; a row of short names keeps no
+    // empty line under them
+    const rows = new Map();
+    for (const a of doorArt) {
+      a.nm.style.minHeight = '';
+      const y = Math.round(a.nm.offsetTop);
+      if (!rows.has(y)) rows.set(y, []);
+      rows.get(y).push(a.nm);
+    }
+    for (const r of rows.values()) { const h = Math.max(...r.map((e) => e.offsetHeight)); for (const e of r) e.style.minHeight = h + 'px'; }
+    for (const a of doorArt) {
+      const w = Math.round(a.cv.getBoundingClientRect().width);
+      if (!w) continue;
+      if (w !== a.w) { a.w = w; a.cv.width = Math.round(w * d); a.cv.height = Math.round(DOOR_H * d); }
+      drawDoor(a);
+    }
+  }
+  // what the doors have shown is not news any more
+  function markSeen() {
+    for (const a of doorArt) {
+      if (a.t == null) continue;
+      for (const li of actInfo(a.ci).mine) if (best[LEVELS[li].id] != null) seen[LEVELS[li].id] = true;
+    }
+    store.set('seen', seen);
+  }
+  function lvlButton(li) {
+    const lv = LEVELS[li], got = best[lv.id], b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'lvl' + (li === idx ? ' current' : '');
+    b.innerHTML =
+      '<span class="n">' + String(li + 1).padStart(2, '0') + '</span>' +
+      '<span class="t">' + lv.name + '</span>' +
+      '<span class="stars" aria-label="' + (got == null ? 'not yet played' : 'sparks ' + got + ' of ' + lv.sparks.length) + '">' + starsHTML(got || 0, lv.sparks.length) + '</span>' +
+      '<span class="note">' + lv.note + '</span>' +
+      '<span class="win">Window: ' + lv.win + ' · melody: ' + phraseOf(lv) + '</span>';
+    // a level opens from its row as it stands on the page (not from one a swipe has just turned away)
+    b.addEventListener('click', () => { if (!b.isConnected || performance.now() - swipedAt < 350) return; closeMenu(); load(li); });
+    return b;
+  }
+  // an act's page opens the way the curtain names it: its number in words, its name, a line from the diary, how far
+  // you are; then its levels, and the acts on either side
+  function buildAct(ci) {
+    const chp = CHAPTERS[ci], info = actInfo(ci);
+    $('act-page-num').textContent = 'Act ' + ACT_WORDS[ci];
+    $('act-title').textContent = chp.name;
+    const di = $('act-page-diary');
+    di.textContent = chp.diary || ''; di.hidden = !chp.diary;
+    $('act-page-count').textContent = info.done ? info.done + ' of ' + info.n + ' done' : doneText(0, info.n);
+    $('act-page-about').innerHTML = '<span><b>New:</b> ' + chp.nu + '</span><span><b>Highlights:</b> ' + chp.feat + '</span>';
+    const box = $('act-levels');
+    box.innerHTML = '';
+    info.mine.forEach((li) => box.appendChild(lvlButton(li)));
+    const nav = $('act-nav');
+    nav.innerHTML = '';
+    const link = (k, txt) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'link-btn'; b.textContent = txt;
+      b.setAttribute('aria-label', 'Act ' + ACT_WORDS[k] + ', ' + CHAPTERS[k].name);
+      b.addEventListener('click', () => showPage('act', k));
+      return b;
+    };
+    nav.appendChild(ci > 0 ? link(ci - 1, '‹ Act ' + ACT_WORDS[ci - 1]) : document.createElement('span'));
+    if (ci < CHAPTERS.length - 1) nav.appendChild(link(ci + 1, 'Act ' + ACT_WORDS[ci + 1] + ' ›'));
+  }
+  // a page turns: the next act comes in from the right, the one before from the left, the doors fade back in
+  function turnPage(dir) {
+    const box = $('menu').querySelector('.menu-in');
+    box.classList.remove('turn-in', 'turn-next', 'turn-prev', 'turn-back');
+    if (reduced || !dir) return;
+    void box.offsetWidth;
+    box.classList.add('turn-' + dir);
+  }
+  function showPage(p, ci) {
+    const menu = $('menu'), from = page;
+    if (from === 'doors' && p !== 'doors') {
+      doorsY = menu.scrollTop;
+      // a door still showing its news shows the end of it when you come back
+      for (const a of doorArt) if (a.t != null && a.t < a.end) a.t = a.end;
+    }
+    const dir = p === 'doors' ? 'back' : p === 'act' && from === 'act' ? (ci > pageAct ? 'next' : 'prev') : 'in';
+    page = p;
+    if (p === 'act') { pageAct = ci; buildAct(ci); }
+    if (p === 'props') buildLegend();
+    menu.dataset.page = p;
+    $('btn-back').hidden = p === 'doors';
+    turnPage(dir);
+    if (p === 'doors') {
+      sizeDoors();
+      menu.scrollTop = doorsY;
+      const a = from === 'act' ? doorArt[pageAct] : null;
+      if (a) { a.cell.scrollIntoView({ block: 'nearest' }); a.cell.focus({ preventScroll: true }); } else $('btn-props').focus({ preventScroll: true });
+    } else {
+      menu.scrollTop = 0;
+      if (p === 'act') fitNames();
+      $('btn-back').focus({ preventScroll: true });
+    }
+  }
+  $('btn-back').addEventListener('click', () => showPage('doors'));
+  $('btn-props').addEventListener('click', () => showPage('props'));
+  // a swipe across an act turns to the next act or the one before, as a page is turned (a finger only: a mouse that
+  // drags is selecting)
+  {
+    const pg = $('act-page');
+    let sw = null;
+    pg.addEventListener('pointerdown', (e) => { sw = e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+    pg.addEventListener('pointercancel', () => { sw = null; });
+    pg.addEventListener('pointerup', (e) => {
+      if (!sw || e.pointerId !== sw.id) return;
+      const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+      sw = null;
+      if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+      const k = pageAct + (dx < 0 ? 1 : -1);
+      if (k < 0 || k >= CHAPTERS.length) return;
+      swipedAt = performance.now();
+      showPage('act', k);
+    });
+    // the tap that ends a swipe opens nothing
+    pg.addEventListener('click', (e) => { if (performance.now() - swipedAt < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
   }
   // the director's notes: what each act brings, and for each scene its idea, its window and its tune
   let notesOn = store.get('notes', false);
@@ -5418,230 +5612,7 @@
     b.textContent = notesOn ? 'Hide notes' : 'Show notes';
     b.setAttribute('aria-pressed', String(notesOn));
   }
-  $('btn-notes').addEventListener('click', () => { notesOn = !notesOn; store.set('notes', notesOn); applyNotes(); });
-
-  // ---------- the world of the freed: a field at dawn outside the theatre ----------
-  // the red of the strings is the sun now, and it rises with every puppet freed. They live in rows going back to the
-  // horizon, the far ones smaller and greyer; in a row each keeps its own room, so nobody stands in anybody. The field
-  // grows with the freed: wider than the view, it drifts slowly past (or follows a finger), the far rows slower
-  const fcv = $('freed'), fctx = fcv.getContext('2d');
-  const P0 = C.poses;
-  const SIT = P0.STAND.map((q) => [q[0], q[1]]);
-  SIT[I.LK] = [-17, 15]; SIT[I.LF] = [-6, 21]; SIT[I.RK] = [17, 15]; SIT[I.RF] = [6, 21];
-  SIT[I.LE] = [-14, 4]; SIT[I.LH] = [-17, 14]; SIT[I.RE] = [14, 4]; SIT[I.RH] = [17, 14];
-  let seen = store.get('seen', {});
-  let citizens = [], byRow = [], rowB = [], rowFit = [], fw = 0, fh = 0, fRaf = 0, fLast = 0, fClock = 0, sunUp = 0;
-  // the panorama: how wide the field is, where the view stands on it, and its slow drift
-  let fieldW = 0, pan = 0, panDir = 1, panHold = 0, panDrag = null;
-  const RND = () => Math.random();
-  // the rows, far to near: the size of a puppet, how far below the horizon it stands, how bright it is, how fast it passes
-  const ROWS = [
-    { k: 0.3, y: 15, b: 0.42, f: 0.4 }, { k: 0.38, y: 35, b: 0.6, f: 0.6 },
-    { k: 0.48, y: 62, b: 0.8, f: 0.8 }, { k: 0.6, y: 97, b: 1, f: 1 },
-  ];
-  const NEAR = ROWS.length - 1, DOOR_X = 26, HORIZON_Y = 66, PITCH = 52, SPREAD = 12.6;
-  const halfW = (c) => (c.state === 'sit' ? 21 : c.state === 'dance' ? 18 : 15) * ROWS[c.row].k;
-  const panMax = () => Math.max(0, fieldW - fw);
-  function freedList() {
-    const out = [];
-    LEVELS.forEach((lv, li) => {
-      if (best[lv.id] == null) return;
-      lv.puppets.forEach((d, pi) => out.push({ li, pi, fresh: !seen[lv.id], glass: !!d.glass }));
-    });
-    return out;
-  }
-  function totalPuppets() { return LEVELS.reduce((n, lv) => n + lv.puppets.length, 0); }
-  function pickState(c) {
-    const r = RND();
-    c.state = r < 0.38 ? 'walk' : r < 0.6 ? 'idle' : r < 0.78 ? 'sit' : r < 0.9 ? 'wave' : 'dance';
-    c.timer = 2.5 + RND() * 4.5;
-    if (c.state === 'walk') c.dir = RND() < 0.5 ? -1 : 1;
-  }
-  function buildWorld() {
-    const rc = fcv.getBoundingClientRect();
-    fw = Math.max(200, rc.width); fh = rc.height || 196;
-    const d = Math.min(2, window.devicePixelRatio || 1);
-    fcv.width = Math.round(fw * d); fcv.height = Math.round(fh * d);
-    const list = freedList(), total = totalPuppets();
-    sunUp = total ? list.length / total : 0;
-    // the more are free, the wider their field, so that it never gets crowded
-    fieldW = Math.max(fw, list.length * SPREAD);
-    rowB = ROWS.map((q, r) => { const L = fw + (fieldW - fw) * q.f; return [r === NEAR ? DOOR_X + 20 + 16 * q.k : 8 + 16 * q.k, L - 8 - 16 * q.k]; });
-    // how many fit in each row with room between them; the nearer rows fill first, to under half, then the emptiest one
-    const cap = ROWS.map((q, r) => Math.max(1, Math.floor((rowB[r][1] - rowB[r][0]) / (PITCH * q.k))));
-    const n = ROWS.map(() => 0);
-    const seat = () => {
-      for (let r = NEAR; r >= 0; r--) if (n[r] < Math.ceil(cap[r] * 0.45)) return r;
-      let best = NEAR;
-      for (let r = NEAR - 1; r >= 0; r--) if ((n[r] + 1) / cap[r] < (n[best] + 1) / cap[best]) best = r;
-      return best;
-    };
-    const fresh = list.filter((c) => c.fresh), old = list.filter((c) => !c.fresh);
-    citizens = [];
-    // the newcomers come out of the door into the nearest row, one after another, and stay near it
-    fresh.forEach((c, j) => { n[NEAR]++; citizens.push(Object.assign({}, c, { row: NEAR, x: DOOR_X, tx: 0, wait: 0.5 + j * 1.1, state: 'arrive', dir: 1, ph: 0, timer: 0 })); });
-    for (const c of old) { const r = seat(); n[r]++; citizens.push(Object.assign({}, c, { row: r, ph: RND() * PI2, dir: RND() < 0.5 ? -1 : 1, state: 'idle', timer: RND() * 3, wait: 0 })); }
-    byRow = ROWS.map(() => []);
-    for (const c of citizens) byRow[c.row].push(c);
-    rowFit = ROWS.map((q, r) => Math.min(1, (rowB[r][1] - rowB[r][0]) / Math.max(1, n[r] * PITCH * 0.75 * q.k)));
-    // the others are spread over their row, a little unevenly
-    // the newcomers get the room just past the door, the others spread over the rest of their row, a little unevenly
-    const ROOM = 46, room = fresh.length * ROOM;
-    byRow.forEach((row, r) => {
-      const stay = row.filter((c) => c.state !== 'arrive'), b1 = rowB[r][1], b0 = Math.min(b1 - 20, rowB[r][0] + (r === NEAR ? room : 0)), step = (b1 - b0) / Math.max(1, stay.length);
-      const slots = stay.map((c, i) => b0 + (i + 0.5) * step + (RND() - 0.5) * step * 0.45);
-      for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(RND() * (i + 1)); const s = slots[i]; slots[i] = slots[j]; slots[j] = s; }
-      stay.forEach((c, i) => { c.x = slots[i]; pickState(c); });
-    });
-    byRow[NEAR].filter((c) => c.state === 'arrive').forEach((c, j) => { c.tx = rowB[NEAR][0] + ROOM * (fresh.length - 1 - j) + ROOM / 2 - 12; });
-    // with newcomers the view starts at the door and waits for them; otherwise anywhere on the field
-    pan = fresh.length ? 0 : RND() * panMax(); panDir = 1; panHold = fresh.length ? 2.5 + fresh.length * 1.1 : 1.5; panDrag = null;
-    $('freed-count').textContent = list.length + ' of ' + total;
-    $('freed-note').textContent = !list.length
-      ? 'No one here yet. Every puppet you set free will come out here, into the dawn.'
-      : fresh.length ? (fresh.length === 1 ? 'A newcomer steps out of the door.' : 'Newcomers step out of the door: ' + fresh.length + '.') : 'Everyone you have set free lives here.';
-  }
-  function stepWorld(dt) {
-    // the slow drift along the field, with a rest at each end; a finger on it takes over for a while
-    if (!panDrag && panMax() > 0) {
-      if (panHold > 0) panHold -= dt;
-      else {
-        pan += panDir * (reduced ? 0 : 7) * dt;
-        if (pan >= panMax()) { pan = panMax(); panDir = -1; panHold = 3; }
-        if (pan <= 0) { pan = 0; panDir = 1; panHold = 3; }
-      }
-    }
-    for (const c of citizens) {
-      if (c.wait > 0) { c.wait -= dt; continue; }
-      const k = ROWS[c.row].k, sp = 27 * k;
-      c.timer -= dt;
-      if (c.state === 'arrive') {
-        c.x += sp * 1.15 * dt; c.ph += ((sp * 1.15 * dt) / (21 * k)) * Math.PI;
-        if (c.x >= c.tx) { c.state = 'wave'; c.timer = 2.2; }
-      } else if (c.state === 'walk') {
-        c.x += c.dir * sp * dt; c.ph += ((sp * dt) / (21 * k)) * Math.PI;
-      }
-      if (c.timer <= 0 && c.state !== 'arrive') pickState(c);
-    }
-    // in each row nobody walks into anybody: neighbours that come too close turn away from each other and ease apart
-    byRow.forEach((row, r) => {
-      const [b0, b1] = rowB[r], k = ROWS[r].k;
-      row.sort((a, b) => a.x - b.x);
-      let prev = null;
-      for (const c of row) {
-        if (c.wait > 0) continue;
-        if (c.state !== 'arrive') {
-          if (c.x < b0) { c.x = b0; if (c.state === 'walk') c.dir = 1; }
-          if (c.x > b1) { c.x = b1; if (c.state === 'walk') c.dir = -1; }
-        }
-        if (prev) {
-          const need = (halfW(prev) + halfW(c) + 9 * k) * rowFit[r], gap = c.x - prev.x;
-          if (gap < need) {
-            if (prev.state === 'walk' && prev.dir > 0) prev.dir = -1;
-            if (c.state === 'walk' && c.dir < 0) c.dir = 1;
-            const push = Math.min(need - gap, 30 * dt) / 2;
-            if (prev.state !== 'arrive') prev.x -= push;
-            if (c.state !== 'arrive') c.x += push;
-          }
-        }
-        prev = c;
-      }
-    });
-  }
-  // a finger (or the mouse) moves the view along the field; up and down still scrolls the programme
-  fcv.addEventListener('pointerdown', (e) => { if (panMax() > 0) panDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, p: pan, on: false }; });
-  fcv.addEventListener('pointermove', (e) => {
-    const g = panDrag;
-    if (!g || g.id !== e.pointerId) return;
-    const dx = e.clientX - g.x, dy = e.clientY - g.y;
-    if (!g.on && Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) { g.on = true; try { fcv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } }
-    if (g.on) pan = clamp(g.p - dx, 0, panMax());
-  });
-  const panUp = (e) => { if (panDrag && panDrag.id === e.pointerId) { panDrag = null; panHold = 4; panDir = pan > panMax() / 2 ? -1 : 1; } };
-  fcv.addEventListener('pointerup', panUp);
-  fcv.addEventListener('pointercancel', panUp);
-  const WX = new Float64Array(13), WY = new Float64Array(13);
-  function drawCitizen(c, x, foot, k, t) {
-    let pose = P0.STAND, cy = foot - 55 * k;
-    if (c.state === 'walk' || c.state === 'arrive') {
-      pose = C.walkPose(Math.sin(c.ph), c.dir, Math.cos(c.ph)); cy -= 1.2 * k * Math.abs(Math.cos(c.ph));
-    } else if (c.state === 'sit') {
-      pose = SIT; cy = foot - 26 * k;
-    } else if (c.state === 'wave') {
-      pose = P0.STAND.map((q) => [q[0], q[1]]);
-      const w = reduced ? 0 : Math.sin(t * 7 + c.ph) * 5;
-      pose[I.RE] = [15, -24]; pose[I.RH] = [17 + w, -41];
-    } else if (c.state === 'dance') {
-      const bb = reduced ? 0 : Math.abs(Math.sin(t * 5 + c.ph));
-      pose = C.mixPose(P0.STAND, P0.JOY, bb); cy -= 7 * k * bb;
-    } else if (!reduced) {
-      cy += Math.sin(t * 1.6 + c.ph) * 0.5;
-    }
-    for (let i = 0; i < 13; i++) { WX[i] = x + pose[i][0] * k; WY[i] = cy + pose[i][1] * k; }
-    drawBody(WX, WY, k, 1, false, null, c.glass);
-  }
-  // the door of the theatre they all came out of, standing with the nearest row at the start of the field
-  function drawTheatreDoor(x, foot) {
-    const k = ROWS[NEAR].k / 0.62, dh = 46 * k, dwid = 24 * k, x0 = x - dwid / 2, r = dwid / 2;
-    if (x0 + dwid < -4) return;
-    const path = () => { ctx.beginPath(); ctx.moveTo(x0, foot); ctx.lineTo(x0, foot - dh + r); ctx.arc(x, foot - dh + r, r, Math.PI, 0); ctx.lineTo(x0 + dwid, foot); ctx.closePath(); };
-    ctx.fillStyle = COL.void; path(); ctx.fill();
-    const lg = ctx.createLinearGradient(0, foot - dh, 0, foot);
-    lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(1, 'rgba(255,255,255,0.26)');
-    ctx.fillStyle = lg; path(); ctx.fill();
-    ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.3; path(); ctx.stroke();
-  }
-  function drawWorldScene(t) {
-    const d = Math.min(2, window.devicePixelRatio || 1), hz = HORIZON_Y;
-    const INK = COL.ink, LIMB = COL.limb, JOINT = COL.joint;
-    ctx = fctx;
-    try {
-      ctx.setTransform(d, 0, 0, d, 0, 0);
-      ctx.fillStyle = COL.void; ctx.fillRect(0, 0, fw, fh);
-      // dawn: a few flat bands of dark warm light over the horizon, no haze
-      for (const [h, col] of [[30, '#090302'], [18, '#110504'], [8, '#1b0706']]) { ctx.fillStyle = col; ctx.fillRect(0, hz - h, fw, h); }
-      // the sun is the red of the strings, and it stands as high as the freed are many
-      const R = 23, sx = fw * 0.7, sy = hz + R * 0.8 - sunUp * R * 1.7;
-      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, fw, hz); ctx.clip();
-      ctx.fillStyle = COL.thread; ctx.beginPath(); ctx.arc(sx, sy, R, 0, PI2); ctx.fill();
-      ctx.restore();
-      ctx.strokeStyle = COL.bar; ctx.lineWidth = 1; line(0, hz + 0.5, fw, hz + 0.5);
-      ctx.lineCap = 'round';
-      ROWS.forEach((q, r) => {
-        const off = pan * q.f;
-        if (r === NEAR) drawTheatreDoor(DOOR_X - off, hz + q.y);
-        // a far row is the same white and grey, only darker: a farther puppet in front of the sun is still solid
-        const g = (v) => { const m = Math.round(v * q.b); return 'rgb(' + m + ',' + m + ',' + m + ')'; };
-        COL.ink = g(255); COL.limb = g(130); COL.joint = g(189); pupK = q.b; pupLite = true;
-        for (const c of byRow[r]) {
-          const x = c.x - off;
-          if (c.wait > 0 || x < -30 || x > fw + 30) continue;
-          drawCitizen(c, x, hz + q.y, q.k, t);
-        }
-        COL.ink = INK; COL.limb = LIMB; COL.joint = JOINT; pupK = 1; pupLite = false;
-      });
-    } finally {
-      COL.ink = INK; COL.limb = LIMB; COL.joint = JOINT; pupK = 1; pupLite = false;
-      ctx = stageCtx;
-    }
-  }
-  function worldFrame(now) {
-    if ($('menu').hidden) { fRaf = 0; return; }
-    const dt = Math.min(0.05, (now - (fLast || now)) / 1000); fLast = now; fClock += dt;
-    stepWorld(dt);
-    drawWorldScene(fClock);
-    fRaf = requestAnimationFrame(worldFrame);
-  }
-  function openWorld() {
-    buildWorld();
-    fLast = 0;
-    if (!fRaf) fRaf = requestAnimationFrame(worldFrame);
-  }
-  function closeWorld() {
-    // once seen, newcomers stop glowing
-    LEVELS.forEach((lv) => { if (best[lv.id] != null) seen[lv.id] = true; });
-    store.set('seen', seen);
-  }
+  $('btn-notes').addEventListener('click', () => { notesOn = !notesOn; store.set('notes', notesOn); applyNotes(); if (notesOn) fitNames(); });
 
   // a long name keeps to one line: its letters close up step by step, as a typesetter would, and only past that does
   // it get a little smaller
@@ -5654,17 +5625,31 @@
       for (let f = 13; e.scrollWidth > e.clientWidth + 1 && f >= 11; f--) e.style.fontSize = f + 'px';
     }
   }
-  addEventListener('resize', () => { if (!$('menu').hidden) fitNames(); });
+  addEventListener('resize', () => {
+    if ($('menu').hidden) return;
+    if (page === 'doors') sizeDoors(); else if (page === 'act') fitNames();
+  });
   function openMenu() {
-    buildMenu();
-    $('menu').hidden = false;
-    fitNames();
-    openWorld();
+    const menu = $('menu');
+    buildDoors();
+    page = 'doors'; menu.dataset.page = 'doors'; $('btn-back').hidden = true;
+    menu.querySelector('.menu-in').classList.remove('turn-in', 'turn-next', 'turn-prev', 'turn-back');
+    $('btn-sound').textContent = muted ? 'Sound: off' : 'Sound: on';
+    $('btn-ghost').textContent = ghostOn ? 'Last-try ghost: on' : 'Last-try ghost: off';
+    applyNotes();
+    menu.hidden = false;
+    menu.scrollTop = 0;
+    sizeDoors();
+    // the door of the act on the stage is in view: if it is below the fold, the programme opens with it in the middle
+    const cur = doorArt.find((a) => a.cell.classList.contains('cur'));
+    if (cur && cur.cv.getBoundingClientRect().bottom > menu.clientHeight - 8) cur.cell.scrollIntoView({ block: 'center' });
+    watchDoors();
     $('btn-close').focus({ preventScroll: true });
   }
   function closeMenu() {
     $('menu').hidden = true;
-    closeWorld();
+    markSeen();
+    if (doorIO) { doorIO.disconnect(); doorIO = null; }
     $('btn-menu').focus({ preventScroll: true });
   }
   $('btn-menu').addEventListener('click', () => { Sound.init(); openMenu(); });
@@ -5700,9 +5685,8 @@
     const b = $('btn-reset');
     if (Date.now() - resetArmed < 3000) {
       best = {}; store.set('best', best); seen = {}; store.set('seen', seen); pages = {}; store.set('pages', pages); lessons = {}; store.set('lessons', lessons); resetArmed = 0;
-      buildWorld();
       b.textContent = 'Progress reset';
-      buildMenu(); fitNames();
+      buildDoors(); sizeDoors();
       setTimeout(() => { b.textContent = 'Reset progress'; }, 1600);
     } else {
       resetArmed = Date.now();

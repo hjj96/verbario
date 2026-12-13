@@ -15,6 +15,9 @@ const fs = require('fs'), path = require('path');
   await page.waitForTimeout(500);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(600);
+  // the cast and the props are a page of the programme of their own
+  await page.click('#btn-props');
+  await page.waitForTimeout(400);
   const n = +(process.argv[3] || 8);
   const figs = await page.$$('#legend-grid figure');
   const last = figs.slice(-n);
