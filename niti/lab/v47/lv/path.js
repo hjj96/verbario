@@ -17,8 +17,7 @@ while (w.t < T) {
   if (w.t >= next) {
     next += dt;
     console.log('  ' + w.t.toFixed(2), w.puppets.map((p) => p.mode[0] + ' ' + cen(p).map((v) => v.toFixed(0)).join(',') + ' v' + (((p.x[I.LS] - p.px[I.LS]) / C.DT) | 0) + ',' + (((p.y[I.LS] - p.py[I.LS]) / C.DT) | 0)).join(' | ')
-      + (w.weights.length ? '  W ' + w.weights.map((q) => q.x.toFixed(0) + ',' + q.y.toFixed(0) + (q.sand ? ' m' + q.m.toFixed(1) : '')).join(' ') : '')
-      + (w.pins.length ? '  P ' + w.pins.map((q) => (q.up ? 'U' : 'f')).join('') : ''));
+      + (w.weights.length ? '  W ' + w.weights.map((q) => q.x.toFixed(0) + ',' + q.y.toFixed(0) + (q.sand ? ' m' + q.m.toFixed(1) : '')).join(' ') : ''));
   }
   if (w.status !== 'play') break;
 }

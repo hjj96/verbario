@@ -117,9 +117,9 @@
 "ho1":{"sig":"hoop0","spare":["hoop0"]},
 "wg1":{"sig":"wing","spare":[]},
 "sd1":{"sig":"sand0","spare":[]},
-"pn1":{"sig":"blade knock0 knock1 knock2 knock3 press1","spare":[]},
 "l10":{"sig":"hook0","spare":[]},
 "rv18":{"sig":"pad2","spare":[]},
 "e13":{"sig":"press1","spare":[]},
 "sc12":{"sig":"blade press3","spare":[]},
-"sc42":{"sig":"blade press2 press4","spare":[]}}
+"sc42":{"sig":"blade press2 press4","spare":[]},
+"sc04":{"sig":"blade press2 press4","spare":[]}}

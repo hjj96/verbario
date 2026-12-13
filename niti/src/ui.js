@@ -413,23 +413,6 @@
         if (verbIn) { const s = ac.createGain(); s.gain.value = 0.3; g.connect(s); s.connect(verbIn); }
         src.start(t); src.stop(t + 0.42);
       },
-      // a skittle knocked: a dry wooden tok
-      knock(x) {
-        if (!ac) return;
-        tone(780 + Math.random() * 120, 0, 0.07, 'triangle', 0.12, 520, x, 0.25);
-        tone(1900, 0, 0.025, 'sine', 0.04, null, x, 0.2);
-      },
-      // a skittle comes down on the boards: a lower clack and its little bounce
-      clack(x) {
-        if (!ac) return;
-        tone(330 + Math.random() * 40, 0, 0.09, 'triangle', 0.14, 220, x, 0.3);
-        tone(420, 0.085, 0.06, 'triangle', 0.05, 300, x, 0.3);
-        if (!noise) return;
-        const t = ac.currentTime, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-        src.buffer = noise; f.type = 'bandpass'; f.frequency.value = 1400; f.Q.value = 1.5;
-        g.gain.setValueAtTime(0.09, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
-        src.connect(f); f.connect(g); out(g, x, 0.2); src.start(t); src.stop(t + 0.07);
-      },
       // a hoop lights: three bright tines going up, a little bell of the circus
       hoop(x) { if (!ac) return; tine(1318.5, 0, 0.07, x); tine(1975.5, 0.06, 0.05, x); tine(2637, 0.12, 0.03, x); },
       // two hands meet: a soft muffled clap (vol: quieter when they let go)
@@ -656,11 +639,10 @@
     const fo = w.fans.length ? Uint8Array.from(w.fans.map((f) => (f.on ? 1 : 0))) : null;
     const hp = w.harps.length ? Float32Array.from(w.harps.map((h) => h.depth)) : null;
     const cx = w.cars ? Float32Array.from(w.rigs.map((r) => (r.t === 'car' ? r.x : 0))) : null;
-    // the new things: skittles, which hoops are lit, what each sandbag weighs
-    const pn = w.pins.length ? Float32Array.from(w.pins.flatMap((q) => [q.ax, q.ay, q.bx, q.by])) : null;
+    // the new things: which hoops are lit, what each sandbag weighs
     const ho = w.hoops.length ? Uint8Array.from(w.hoops.map((h) => (h.done ? 1 : 0))) : null;
     const wm = w.weights.some((q) => q.sand) ? Float32Array.from(w.weights.map((q) => q.m)) : null;
-    return { t: w.t, pos, meta, alive, hooks, sparks, wts, pk, pls, hd, cn, fo, hp, cx, pn, ho, wm };
+    return { t: w.t, pos, meta, alive, hooks, sparks, wts, pk, pls, hd, cn, fo, hp, cx, ho, wm };
   }
   // static description of a string, enough to redraw it from any recorded frame
   function stringInfo(s, w) {
@@ -1195,14 +1177,6 @@
           buzz(4);
           break;
         }
-        case 'knock':
-          Sound.knock(ev.x);
-          buzz(3);
-          break;
-        case 'pinfall':
-          Sound.clack(ev.x);
-          dust(ev.x, ev.y, 380);
-          break;
         case 'leak': {
           // the plug drops out of the bag
           const w = world.weights[ev.weight];
@@ -2451,7 +2425,7 @@
     });
   }
 
-  // ---------- the circus: hoops, skittles, the wings, hands that hold each other ----------
+  // ---------- the circus: hoops, the wings, hands that hold each other ----------
   // a hoop seen edge on: a thin ring standing across the stage, its two knobs where it crosses the stage line. The half
   // behind her is drawn before the puppets and the half in front after them, so that she flies through it. Waiting, it is
   // the same clean ring it will be when lit, only pale, with a breath of light inside; flown through, it lights up white,
@@ -2489,107 +2463,6 @@
       const k = lightAt(h.x, h.y), bloom = !done && h.done ? Math.max(0, 1 - (T - h.doneT) / 0.5) : 0;
       if (!front && !onlyLit) hoopHangers(h, k);
       hoopRing(h.x, h.y, h.r, h.ux, h.uy, front, lit, k, bloom);
-    });
-  }
-
-  // a smooth curve through (u, w) points with no bumps between them (a monotone cubic); endFlat: level at its last point
-  function monoCurve(P, endFlat) {
-    const n = P.length, d = [], m = new Array(n).fill(0);
-    for (let i = 0; i < n - 1; i++) d.push((P[i + 1][1] - P[i][1]) / (P[i + 1][0] - P[i][0]));
-    m[0] = d[0]; m[n - 1] = endFlat ? 0 : d[n - 2];
-    for (let i = 1; i < n - 1; i++) {
-      if (d[i - 1] * d[i] <= 0) continue;
-      const h0 = P[i][0] - P[i - 1][0], h1 = P[i + 1][0] - P[i][0], w1 = 2 * h1 + h0, w2 = h1 + 2 * h0;
-      m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]);
-    }
-    return (u) => {
-      if (u <= P[0][0]) return P[0][1];
-      if (u >= P[n - 1][0]) return P[n - 1][1];
-      let i = 0;
-      while (u > P[i + 1][0]) i++;
-      const h = P[i + 1][0] - P[i][0], t = (u - P[i][0]) / h, t2 = t * t, t3 = t2 * t;
-      return (2 * t3 - 3 * t2 + 1) * P[i][1] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * P[i + 1][1] + (t3 - t2) * h * m[i + 1];
-    };
-  }
-  // a turned shape: its half widths along it (from the foot, u = 0, to the top, u = 1), and a round top over its last point
-  function turnedProfile(P) {
-    const f = monoCurve(P, true), u0 = P[P.length - 1][0], w0 = P[P.length - 1][1], U = [], W = [];
-    for (let i = 0; i <= 56; i++) { const u = (u0 * i) / 56; U.push(u); W.push(f(u)); }
-    for (let i = 1; i <= 12; i++) { const a = (i / 12) * (Math.PI / 2); U.push(u0 + (1 - u0) * Math.sin(a)); W.push(w0 * Math.cos(a)); }
-    return { U, W };
-  }
-  // A: a skittle as a bowling pin is made: a full belly low down, a slim neck, a round head
-  const PIN_A = turnedProfile([[0, 0.58], [0.035, 0.76], [0.12, 1.0], [0.29, 1.2], [0.42, 1.1], [0.55, 0.76], [0.655, 0.47], [0.715, 0.45], [0.8, 0.58], [0.885, 0.64]]);
-  // B: a juggler's club standing on its body: a slim handle and a knob at the top
-  const PIN_B = turnedProfile([[0, 0.8], [0.03, 0.98], [0.11, 1.14], [0.23, 1.2], [0.35, 1.1], [0.47, 0.8], [0.57, 0.46], [0.64, 0.32], [0.7, 0.28], [0.86, 0.28], [0.885, 0.3], [0.905, 0.42], [0.935, 0.47]]);
-  const IVORY = [[170, 160, 143], [216, 207, 189], [240, 233, 216]];   // shade, between, lit
-  const GRAPHITE = [[30, 28, 26], [48, 45, 42], [72, 67, 62]];
-  const LACQUER = [[24, 23, 22], [40, 38, 36], [62, 59, 56]];
-  // where the lit side of a long round thing goes: towards the lamp, but across it, as a puppet's limb is lit
-  function acrossLight(ux, uy) {
-    const al = GLX * ux + GLY * uy, px = GLX - al * ux, py = GLY - al * uy, pl = Math.hypot(px, py);
-    if (pl < 1e-4) return [GLX, GLY];
-    const k = Math.min(PUP.side, pl * 3) / pl, lx = al * ux + px * k, ly = al * uy + py * k, n = Math.hypot(lx, ly);
-    return [lx / n, ly / n];
-  }
-  // a turned skittle in three tones, lit as the puppets are: all of it in its shade, then its lit side over that, smaller
-  // and moved towards the lamp, so that a crescent of shade is left on the far side; bands go round it in their own tones
-  function turnedPin(ax, ay, bx, by, r, k, prof, look) {
-    const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
-    const x0 = ax - ux * r, y0 = ay - uy * r, T = L + 2 * r, U = prof.U, Wd = prof.W, N = U.length;
-    const d = acrossLight(ux, uy), B = PUP.round;
-    // its outline; or a lit side in it: each round slice of it shrunk by fs of its own radius and moved by fm of it towards
-    // the lamp, so that a slim handle is lit as a full belly is
-    const outline = (fs, fm, oy) => {
-      ctx.beginPath();
-      for (let i = 0; i < N; i++) { const R = Wd[i] * r, w = R * (1 - fs), x = x0 + ux * T * U[i] + nx * w + d[0] * R * fm, y = y0 + uy * T * U[i] + ny * w + d[1] * R * fm + oy; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
-      for (let i = N - 1; i >= 0; i--) { const R = Wd[i] * r, w = R * (1 - fs); ctx.lineTo(x0 + ux * T * U[i] - nx * w + d[0] * R * fm, y0 + uy * T * U[i] - ny * w + d[1] * R * fm + oy); }
-      ctx.closePath();
-    };
-    // a band across it between u1 and u2 (wider than it, the outline cuts it)
-    const band = (u1, u2) => {
-      const p = (u, s) => [x0 + ux * T * u + nx * 3 * r * s, y0 + uy * T * u + ny * 3 * r * s];
-      const a = p(u1, 1), b = p(u2, 1), c = p(u2, -1), e = p(u1, -1);
-      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(e[0], e[1]); ctx.closePath();
-    };
-    // each zone (from, to, tones) is painted in its three tones; the lit tones only inside the lit side
-    const tones = (zones) => {
-      for (let b = 0; b < B.length; b++) {
-        ctx.save();
-        if (b) { outline(B[b][2] * 0.85, B[b][1] * 0.85, 0); ctx.clip(); }
-        for (const z of zones) { ctx.fillStyle = litRGB(z[2][b], k); band(z[0], z[1]); ctx.fill(); }
-        ctx.restore();
-      }
-    };
-    ctx.fillStyle = COL.void; outline(0, 0, EDGE); ctx.fill();
-    ctx.save(); outline(0, 0, 0); ctx.clip();
-    tones(look.zones);
-    if (look.streak) {
-      // a glaze catches the lamp in a streak down the lit side of the belly and a spot on the head
-      ctx.strokeStyle = litRGB(look.streak, k); ctx.lineCap = 'round';
-      const side = d[0] * nx + d[1] * ny > 0 ? 1 : -1, at = (u, f) => { const i = Math.round((u / 0.885) * 56), w = Wd[i] * r * f * side; return [x0 + ux * T * u + nx * w, y0 + uy * T * u + ny * w]; };
-      ctx.lineWidth = r * 0.26; ctx.beginPath(); let q = at(0.13, 0.52); ctx.moveTo(q[0], q[1]); for (let u = 0.17; u <= 0.45; u += 0.04) { q = at(u, 0.52); ctx.lineTo(q[0], q[1]); } ctx.stroke();
-      ctx.lineWidth = r * 0.22; q = at(0.86, 0.38); const q2 = at(0.9, 0.36); ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(q2[0], q2[1]); ctx.stroke();
-    }
-    ctx.restore();
-    ctx.lineCap = 'round';
-  }
-  const PIN_LOOKS = {
-    A: { prof: PIN_A, zones: [[-0.1, 1.1, IVORY], [0.588, 0.618, GRAPHITE], [0.638, 0.652, GRAPHITE]] },
-    B: { prof: PIN_B, zones: [[-0.1, 1.1, IVORY], [0.17, 0.215, GRAPHITE], [0.585, 0.898, GRAPHITE]] },
-    C: { prof: PIN_A, zones: [[-0.1, 1.1, LACQUER], [0.588, 0.618, IVORY], [0.638, 0.652, IVORY]], streak: [236, 230, 216] },
-  };
-  // the look in use: of the three offered, the ivory bowling pin with two dark rings
-  const PIN_LOOK = PIN_LOOKS.A;
-  // a skittle: turned like a bowling pin, in ivory with two dark rings round its neck. It stands on its flat foot until
-  // something knocks it over; then it falls and rolls as one stiff piece. A and B are the ends of its core: the shape
-  // reaches r past them, as the skittle itself does
-  function pinShape(ax, ay, bx, by, r, k) { turnedPin(ax, ay, bx, by, r, k, PIN_LOOK.prof, PIN_LOOK); }
-  // pn: the skittles of a recorded frame (the rewind), else where they are
-  function drawPins(pn) {
-    world.pins.forEach((q, i) => {
-      const o = i * 4, ax = pn ? pn[o] : q.ax, ay = pn ? pn[o + 1] : q.ay, bx = pn ? pn[o + 2] : q.bx, by = pn ? pn[o + 3] : q.by;
-      pinShape(ax, ay, bx, by, q.r, lightAt((ax + bx) / 2, (ay + by) / 2));
     });
   }
 
@@ -3734,7 +3607,6 @@
       hookLoop(hx, hy, hk.len <= 1);
     }
     if (world.hoops.length) drawHoops(f.t, false, f.ho, false);
-    if (world.pins.length && f.pn) drawPins(f.pn);
     for (let i = 0; i < world.planks.length; i++) drawPlank(f.pk[i * 4], f.pk[i * 4 + 1], f.pk[i * 4 + 2], f.pk[i * 4 + 3], world.planks[i]);
     ctx.lineCap = 'round';
     for (let i = 0; i < f.alive.length; i++) {
@@ -4361,8 +4233,6 @@
       S.save(); S.translate(c.x, c.y); S.rotate((c.ang * Math.PI) / 180); seg(-12, 0, c.len - 4, 0, 22); S.restore();
     }
     for (const h of world.hoops) { S.lineWidth = 3; S.beginPath(); S.ellipse(h.x, h.y, h.r + 1, h.r * HOOP_K, Math.atan2(h.uy, h.ux), 0, PI2); S.stroke(); }
-    const rwp = state === 'rewind' && rewind ? rewind.frames[rewind.k].pn : null;
-    world.pins.forEach((q, i) => { const o = i * 4; if (rwp) seg(rwp[o], rwp[o + 1], rwp[o + 2], rwp[o + 3], q.r * 2); else seg(q.ax, q.ay, q.bx, q.by, q.r * 2); });
     for (const h of world.harps) if (h.kind === 'ledge') { const q = C.harpPts(h, h.depth); seg(q[0][0], q[0][1], q[1][0], q[1][1], 10); }
   }
   function castShadows(S, door) {
@@ -4982,7 +4852,6 @@
       if (world.handles.length) drawHandles(null);
       if (world.cannons.length) drawCannons(t, null);
       if (world.hoops.length) drawHoops(world.t, false, null, false);
-      if (world.pins.length) drawPins(null);
       drawWeights();
       for (const p of world.puppets) drawPuppet(p, t);
       if (world.pools.length) drawWater(t);
@@ -5179,7 +5048,7 @@
     { name: 'Elastic and Balloons', diary: 'Elastic will bring any of them back.', nu: 'the elastic: a lift on an elastic, the slingshot, the rubber hook, an elastic between two puppets; the balloon pulls upward, rolls along a sloping ceiling, presses a button from below; the fan blows where it faces; the wings — off one side of the stage and back in from the other', feat: 'for the first time a puppet can fly higher than where she started, or drift down slowly under a balloon parachute; a wind switched on by a button; a hatch in the ceiling' },
     { name: 'The Control Bar', diary: 'I’ll work them myself.', nu: 'carriages, wheels, moving platforms and doors, the lift, a button that starts a machine; the jolt — the control bar is yanked up and the puppet flies; the carriage in your hand — lead it by the white ring, with a puppet or a hook', feat: 'the stage moves by itself: aim at a moving target and catch the rhythm; leaps from wheel to wheel and from wheel to string; a round dance of three puppets on one wheel' },
     { name: 'Pulleys and Water', diary: 'I’ll hang them on counterweights. I’ll pour in water. What is heavy sinks and does not let go.', nu: 'a rope over a wheel, the counterweight sandbag, two puppets on one rope, two ropes at once; the rigging — a ledge on ropes you pull yourself by the white ring; the winch — turn the handle and it winds the thread; water and the tap — each quarter turn raises or lowers the water by one mark; and a sandbag with a hole, lighter as the sand runs out', feat: 'solutions by weight: the heavier side does the lifting, and in water the puppet floats while the sandbag sinks; a door under water won’t open, and a puppet swims to a ledge at the waterline by herself; wind over water; the pulley paired with a rubber hook, a linked pair, a parachute and a window that closes' },
-    { name: 'Scissors', diary: 'No hand can break a grey cable.', nu: 'scissors on a button; grey cables, cut only by a machine; the greying thread — grey creeps down from the bar and the thread turns to cable; skittles — each one that falls knocks over the next', feat: 'levels as machines: a sandbag, a friend or a balloon closes the scissors at the right moment; scissors together with an elastic, a counterweight and a second pair of scissors; a race against the grey — be quick before the thread turns to cable' },
+    { name: 'Scissors', diary: 'No hand can break a grey cable.', nu: 'scissors on a button; grey cables, cut only by a machine; the greying thread — grey creeps down from the bar and the thread turns to cable', feat: 'levels as machines: a sandbag, a friend or a balloon closes the scissors at the right moment; scissors together with an elastic, a counterweight and a second pair of scissors; a race against the grey — be quick before the thread turns to cable' },
     { name: 'Darkness', diary: 'I’ll put out the light. No one finds a door in the dark.', nu: 'a stage in darkness; a hook in the dark sleeps and catches no one, and only light wakes it: a lamp that a button lights for a moment, a lantern on a thread or in her hand, a wandering beam, a spotlight on a carriage you lead', feat: 'light becomes a tool: take it from a hook that must sleep, bring it to the one that must wake; the rest you read from memory and from the glint of the threads' },
     { name: 'The Last Thread', diary: 'I’ll come myself.', nu: 'the puppeteer’s hand works the control bar and swings the puppets; a second hand with a hook; a hand that sleeps until a button wakes it; the puppeteer’s own thread, which lets everyone go at once', feat: 'everything together, to the dance of the hand: hooks, seesaws, buttons and walls, a sandbag from the hand, the control bar in the dark; the last level — the puppeteer’s own thread' },
   ];
@@ -5270,10 +5139,6 @@
       c.use(() => { sandbag(34, 34, 12, 0); sandInside(34, 34, 12, 0, 0.45, true, 0); });
       for (let y = 48; y < 69; y += 4) c.dot(34, y, 0.7, COL.light);
       c.line(10, 72, 74, 72, COL.thing, 6);
-    }],
-    ['Skittle', 'knock it over', (c) => {
-      c.line(8, 72, 76, 72, COL.thing, 7);
-      c.use(() => { pinShape(26, 63.5, 26, 37.5, 5, 0); pinShape(52, 63.5, 73, 51.5, 5, 0); });
     }],
     ['Door', 'the way out', (c) => { c.door(42, 66, 1); c.line(16, 68, 68, 68, COL.thing, 7); }],
   ];

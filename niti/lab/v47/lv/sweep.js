@@ -17,7 +17,7 @@ for (let t = from; t <= to + 1e-9; t += step) {
   while (w.t < T) {
     for (const a of acts) if (!a.done && w.t >= a.t) { a.done = true; for (const id of a.ids) w.cutAction(id); }
     w.step();
-    for (const e of w.events) if (['hoop', 'gate', 'grip', 'wing', 'knock', 'press', 'leak', 'bounce', 'thrown', 'spark', 'catch'].includes(e.type)) ev.push(e.type + (e.id != null ? e.id : '') + '@' + w.t.toFixed(2));
+    for (const e of w.events) if (['hoop', 'gate', 'grip', 'wing', 'press', 'leak', 'bounce', 'thrown', 'spark', 'catch'].includes(e.type)) ev.push(e.type + (e.id != null ? e.id : '') + '@' + w.t.toFixed(2));
     w.events.length = 0;
     const c = cen(w.puppets[0]);
     if (prev) xs.forEach((x, j) => { if (cross[j] == null && (prev[0] - x) * (c[0] - x) <= 0) cross[j] = c[1].toFixed(0); });

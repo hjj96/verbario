@@ -130,8 +130,6 @@ function things(lv) {
     if (Math.abs(h.ay - h.by) < 6) prims.push(stalk(h.ax === top[0] ? h.bx : h.ax, C.BAR_Y + 2, top[1] - 3));
     add('hoop', i, prims);
   });
-  // a skittle standing on its ledge
-  w.pins.forEach((q, i) => add('pin', i, [cap(q.ax, q.ay, q.bx, q.by, q.r)], { foot: [q.ax, q.ay + q.r] }));
   // the wings: cloth along both sides of the stage
   if (w.wings) {
     const RW = lv.size ? lv.size.w : 400, y0 = w.wings.y1, y1 = w.wings.y2;
@@ -206,12 +204,11 @@ Object.assign(NEED, {
   'car|ledge': 6, 'car|wall': 6, 'car|door': 10, 'car|spark': 6, 'car|string': 2, 'car|hook': 6, 'car|puppet': 4, 'car|harp': 8, 'car|weight': 4, 'car|balloon': 4,
   'harp|pad': 10, 'harp|harp': 10, 'harp|weight': 4, 'harp|balloon': 4, 'harp|blade': 8, 'harp|plank': 8, 'harp|rig': 8, 'harp|peg': 6,
 });
-// the new things: a hoop, a skittle, the wings
-for (const [k, v] of Object.entries({ puppet: 6, string: 3, ledge: 8, wall: 8, slide: 8, door: 10, spark: 6, hook: 10, weight: 6, balloon: 6, plank: 8, blade: 8, pad: 8, rig: 8, car: 6, gate: 6, plate: 6, peg: 6, pin: 6, hoop: 10, harp: 8, handle: 6 })) NEED['hoop|' + k] = v;
-for (const [k, v] of Object.entries({ puppet: 4, string: 3, ledge: 4, wall: 4, slide: 4, door: 10, spark: 6, hook: 8, weight: 2, balloon: 4, plank: 4, blade: 6, pad: 6, rig: 6, car: 6, gate: 4, plate: 2, peg: 6, pin: 6, harp: 6, handle: 6 })) NEED['pin|' + k] = v;
-for (const [k, v] of Object.entries({ puppet: 4, string: 2, ledge: 4, wall: 4, slide: 4, door: 8, spark: 6, hook: 6, weight: 4, balloon: 4, plank: 4, blade: 4, pad: 6, rig: 4, car: 4, gate: 4, plate: 4, peg: 4, pin: 4, hoop: 6, harp: 6, handle: 4 })) NEED['wing|' + k] = v;
+// the new things: a hoop, the wings
+for (const [k, v] of Object.entries({ puppet: 6, string: 3, ledge: 8, wall: 8, slide: 8, door: 10, spark: 6, hook: 10, weight: 6, balloon: 6, plank: 8, blade: 8, pad: 8, rig: 8, car: 6, gate: 6, plate: 6, peg: 6, hoop: 10, harp: 8, handle: 6 })) NEED['hoop|' + k] = v;
+for (const [k, v] of Object.entries({ puppet: 4, string: 2, ledge: 4, wall: 4, slide: 4, door: 8, spark: 6, hook: 6, weight: 4, balloon: 4, plank: 4, blade: 4, pad: 6, rig: 4, car: 4, gate: 4, plate: 4, peg: 4, hoop: 6, harp: 6, handle: 4 })) NEED['wing|' + k] = v;
 // water: a valve and its pipe keep clear of everything; its stream falls clear into the pool
-for (const [k, v] of Object.entries({ string: 4, ledge: 6, wall: 6, slide: 6, door: 10, spark: 8, puppet: 6, hook: 8, weight: 6, balloon: 6, plank: 6, blade: 8, harp: 8, pad: 8, rig: 8, car: 6, gate: 6, plate: 6, peg: 6, valve: 8, hoop: 8, pin: 6, wing: 6 })) {
+for (const [k, v] of Object.entries({ string: 4, ledge: 6, wall: 6, slide: 6, door: 10, spark: 8, puppet: 6, hook: 8, weight: 6, balloon: 6, plank: 6, blade: 8, harp: 8, pad: 8, rig: 8, car: 6, gate: 6, plate: 6, peg: 6, valve: 8, hoop: 8, wing: 6 })) {
   NEED['valve|' + k] = v + 2;
   NEED['pipe|' + k] = v;
   NEED['stream|' + k] = Math.max(3, v - 3);
@@ -260,9 +257,6 @@ function check(lv) {
     const ownKnife = (Bl, Wt) => Bl.kind === 'blade' && Bl.b && Bl.b.w != null && (Wt.kind === 'weight' || Wt.kind === 'balloon') && Wt.i === Bl.b.w;
     if (ownKnife(A, B) || ownKnife(B, A)) continue;
     if (A.kind === 'string' && B.kind === 'string') continue;
-    // a skittle stands on its ledge by design
-    const standsOn = (Pn, P) => Pn.kind === 'pin' && P.pl && segSeg(Pn.foot[0], Pn.foot[1], Pn.foot[0], Pn.foot[1], P.pl.x1, P.pl.y1, P.pl.x2, P.pl.y2) < P.pl.r + 2;
-    if (standsOn(A, B) || standsOn(B, A)) continue;
     // a pair of shears: its rod, its handles and its blades are one thing
     const ownSnip = (P, Q) => P.snip != null && ((Q.snip === P.snip) || (Q.kind === 'blade' && Q.b && Q.b.rig === P.snip));
     if (ownSnip(A, B) || ownSnip(B, A)) continue;

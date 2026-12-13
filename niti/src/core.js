@@ -79,20 +79,6 @@
     return u;
   }
 
-  // the closest points of two segments: [s along the first, t along the second]
-  function closestSS(p1x, p1y, q1x, q1y, p2x, p2y, q2x, q2y) {
-    const d1x = q1x - p1x, d1y = q1y - p1y, d2x = q2x - p2x, d2y = q2y - p2y, rx = p1x - p2x, ry = p1y - p2y;
-    const a = d1x * d1x + d1y * d1y || 1e-9, e = d2x * d2x + d2y * d2y || 1e-9, f = d2x * rx + d2y * ry, c = d1x * rx + d1y * ry, b = d1x * d2x + d1y * d2y;
-    const den = a * e - b * b;
-    let sa = den > 1e-9 ? clamp((b * f - c * e) / den, 0, 1) : 0, t = (b * sa + f) / e;
-    if (t < 0) { t = 0; sa = clamp(-c / a, 0, 1); } else if (t > 1) { t = 1; sa = clamp((b - c) / a, 0, 1); }
-    return [sa, t];
-  }
-  // the shortest distance between two segments
-  function segSegDist(ax, ay, bx, by, cx, cy, dx, dy) {
-    if (segHit(ax, ay, bx, by, cx, cy, dx, dy) >= 0) return 0;
-    return Math.min(segDist(ax, ay, bx, by, cx, cy), segDist(ax, ay, bx, by, dx, dy), segDist(cx, cy, dx, dy, ax, ay), segDist(cx, cy, dx, dy, bx, by));
-  }
   function segDist(x1, y1, x2, y2, px, py) {
     const dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy || 1;
     const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / L2));
@@ -403,12 +389,6 @@
     // the wings: { y1, y2 }: cloth at both sides of the stage between y1 and y2; whatever flies free off one side
     // comes back in from behind the other
     this.wings = level.wings ? { y1: level.wings.y1 != null ? level.wings.y1 : BAR_Y, y2: level.wings.y2 != null ? level.wings.y2 : this.H, m: 16 } : null;
-    // skittles: { x, y, h, m, lean }: one stands on the ledge at height y (its foot at x), h tall; it stands still until
-    // something knocks it (a puppet, a sandbag, another skittle), then it falls as a rigid rod, and it can press a plate
-    this.pins = (level.pins || []).map((d, i) => {
-      const r = d.r || 5.5, h = d.h || 36, a = ((d.lean || 0) * Math.PI) / 180, ax = d.x, ay = d.y - PLAT_R - r, bx = ax + Math.sin(a) * h, by = ay - Math.cos(a) * h;
-      return { id: i, ax, ay, bx, by, pax: ax, pay: ay, pbx: bx, pby: by, len: h, r, im: 1 / (d.m || 4), up: true, t: -9, gA: 0, gB: 0, hitT: -9, fell: false };
-    });
     this.hardening = this.strings.some((q) => q.hT != null);
     // a wind machine: { x, y, ang, len, w, f }: it blows along ang over a strip len long and w wide, weaker far away;
     // a fan wired to a plate waits for it
@@ -586,20 +566,6 @@
     return out;
   }
   const HITS = [];
-  // a round body (x, y, R) against a skittle: the push out of it, and where along it (u: 0 its foot, 1 its top)
-  function pinHit(q, x, y, R) {
-    const RR = R + q.r;
-    if (x < Math.min(q.ax, q.bx) - RR || x > Math.max(q.ax, q.bx) + RR || y < Math.min(q.ay, q.by) - RR || y > Math.max(q.ay, q.by) + RR) return null;
-    const dx = q.bx - q.ax, dy = q.by - q.ay, L2 = dx * dx + dy * dy || 1e-9;
-    let u = ((x - q.ax) * dx + (y - q.ay) * dy) / L2;
-    u = u < 0 ? 0 : u > 1 ? 1 : u;
-    let nx = x - (q.ax + dx * u), ny = y - (q.ay + dy * u);
-    const d2 = nx * nx + ny * ny;
-    if (d2 >= RR * RR) return null;
-    const d = Math.sqrt(d2);
-    if (d < 1e-6) { nx = 0; ny = -1; } else { nx /= d; ny /= d; }
-    return { nx, ny, pen: RR - d, u };
-  }
 
   World.prototype.physics = function (damp) {
     const g = G * DT2;
@@ -662,13 +628,6 @@
       b.pax = b.ax; b.pay = b.ay; b.pbx = b.bx; b.pby = b.by;
       b.ax += avx; b.ay += avy + g; b.bx += bvx; b.by += bvy + g;
     }
-    for (const q of this.pins) {
-      q.gA = 0; q.gB = 0;
-      if (q.up) continue;
-      const avx = (q.ax - q.pax) * 0.998, avy = (q.ay - q.pay) * 0.998, bvx = (q.bx - q.pbx) * 0.998, bvy = (q.by - q.pby) * 0.998;
-      q.pax = q.ax; q.pay = q.ay; q.pbx = q.bx; q.pby = q.by;
-      q.ax += avx; q.ay += avy + g; q.bx += bvx; q.by += bvy + g;
-    }
     this.springs();
     if (this.fans.length) this.blow();
     for (it = 0; it < ITER; it++) {
@@ -695,7 +654,6 @@
       }
       this.solveStrings();
       this.solvePlanks();
-      if (this.pins.length) this.solvePins();
       for (const p of pups) {
         if (p.mode !== 'phys') continue;
         const x = p.x, y = p.y;
@@ -764,15 +722,6 @@
             }
           }
         }
-        // puppets against skittles: a touch knocks a standing one over
-        for (const q of this.pins) {
-          for (i = 0; i < NP; i++) {
-            const h = pinHit(q, x[i], y[i], p.r[i]);
-            if (!h) continue;
-            if (q.up) this.knock(q, p.id);
-            this.pinPush(q, h, p.im[i], (dx, dy) => { x[i] += dx; y[i] += dy; });
-          }
-        }
       }
       // sandbags against ledges, seesaws and puppets
       for (const w of wts) {
@@ -819,12 +768,6 @@
             p.x[i] += dx * df * p.im[i]; p.y[i] += dy * df * p.im[i];
             w.x -= dx * df * w.im; w.y -= dy * df * w.im;
           }
-        }
-        for (const q of this.pins) {
-          const h = pinHit(q, w.x, w.y, w.r);
-          if (!h) continue;
-          if (q.up) this.knock(q, -1);
-          this.pinPush(q, h, w.im, (dx, dy) => { w.x += dx; w.y += dy; });
         }
       }
       // puppet vs puppet
@@ -921,13 +864,6 @@
       }
     }
     for (const w of wts) if (!w.gone && (w.y > this.H + 200 || w.y < -160)) w.gone = true;
-    // a skittle's end on a ledge does not slide: it turns about it as it falls, and lies still once both are down
-    for (const q of this.pins) {
-      if (q.up) continue;
-      if (q.gA) { q.pax = q.ax - (q.ax - q.pax) * 0.35; q.pay = q.ay - (q.ay - q.pay) * 0.35; }
-      if (q.gB) { q.pbx = q.bx - (q.bx - q.pbx) * 0.35; q.pby = q.by - (q.by - q.pby) * 0.35; }
-      if (q.gB && !q.fell) { q.fell = true; q.hitT = this.t; this.events.push({ type: 'pinfall', id: q.id, x: q.bx, y: q.by }); }
-    }
     for (const b of planks) {
       if (!b.free || !b.ground) continue;
       b.ground--;
@@ -1382,10 +1318,6 @@
         for (let i = 0; i < NP; i++) if (p.cn[i] && p.cpl[i] >= 0 && this.platforms[p.cpl[i]].plate) this.platforms[p.cpl[i]].load = 1;
       }
       for (const w of this.weights) if (!w.gone && w.cn && w.cpl >= 0 && this.platforms[w.cpl].plate) this.platforms[w.cpl].load = 1;
-      for (const q of this.pins) {
-        if (q.up) continue;
-        for (const pl of this.platforms) if (pl.plate && segSegDist(q.ax, q.ay, q.bx, q.by, pl.x1, pl.y1, pl.x2, pl.y2) < q.r + PLAT_R + 1.2) pl.load = 1;
-      }
       let changed = false;
       for (const pl of this.platforms) {
         if (!pl.plate) continue;
@@ -2063,67 +1995,6 @@
     if (h.target <= 0 && h.depth <= 0.5) { h.hitT = this.t; this.events.push({ type: 'pluck', id: h.id }); return true; }
     h.rel = true;
     return true;
-  };
-  // skittles: a standing one is knocked over by the first touch
-  World.prototype.knock = function (q, by) {
-    if (!q.up) return;
-    q.up = false; q.t = this.t;
-    q.pax = q.ax; q.pay = q.ay; q.pbx = q.bx; q.pby = q.by;
-    this.events.push({ type: 'knock', id: q.id, x: (q.ax + q.bx) / 2, y: (q.ay + q.by) / 2, by });
-  };
-  // push a body point (inverse mass im, moved by mv) and a skittle apart along a contact h (u: where along the skittle)
-  World.prototype.pinPush = function (q, h, im, mv) {
-    const fa = 1 - h.u, fb = h.u, wa = q.im * fa, wb = q.im * fb, W = im + wa * fa + wb * fb, lam = h.pen / (W || 1e-9);
-    mv(h.nx * lam * im, h.ny * lam * im);
-    q.ax -= h.nx * lam * wa; q.ay -= h.ny * lam * wa; q.bx -= h.nx * lam * wb; q.by -= h.ny * lam * wb;
-  };
-  World.prototype.solvePins = function () {
-    const P = this.pins;
-    for (const q of P) {
-      if (q.up) continue;
-      // rigid
-      const dx = q.bx - q.ax, dy = q.by - q.ay, d = Math.sqrt(dx * dx + dy * dy) || 1e-9, df = (d - q.len) / d / 2;
-      q.ax += dx * df; q.ay += dy * df; q.bx -= dx * df; q.by -= dy * df;
-      // against the ledges (plates and the rims of hoops too; not the gold strings)
-      const n = Math.max(2, Math.ceil(q.len / 5));
-      for (const pl of this.platforms) {
-        if (pl.off || pl.harp != null) continue;
-        const R = q.r + pl.r;
-        if (Math.max(q.ax, q.bx) < pl.minx - R || Math.min(q.ax, q.bx) > pl.maxx + R || Math.max(q.ay, q.by) < pl.miny - R || Math.min(q.ay, q.by) > pl.maxy + R) continue;
-        for (let k = 0; k <= n; k++) {
-          const u = k / n, qx = q.ax + (q.bx - q.ax) * u, qy = q.ay + (q.by - q.ay) * u;
-          let t = ((qx - pl.x1) * pl.dx + (qy - pl.y1) * pl.dy) * pl.invL2;
-          t = t < 0 ? 0 : t > 1 ? 1 : t;
-          const cx = pl.x1 + t * pl.dx, cy = pl.y1 + t * pl.dy;
-          let nx = qx - cx, ny = qy - cy;
-          const d2 = nx * nx + ny * ny;
-          if (d2 >= R * R) continue;
-          let dd = Math.sqrt(d2);
-          if (dd < 1e-6) { nx = pl.nx; ny = pl.ny; dd = 0; } else { nx /= dd; ny /= dd; }
-          const pen = R - dd, fa = 1 - u, fb = u, c = pen / (fa * fa + fb * fb);
-          q.ax += nx * c * fa; q.ay += ny * c * fa; q.bx += nx * c * fb; q.by += ny * c * fb;
-          if (u < 0.34) q.gA = 1;
-          if (u > 0.66) q.gB = 1;
-        }
-      }
-    }
-    // skittle against skittle: a falling one knocks the next
-    for (let a = 0; a < P.length; a++) for (let b = a + 1; b < P.length; b++) {
-      const A = P[a], B = P[b];
-      if (A.up && B.up) continue;
-      const st = closestSS(A.ax, A.ay, A.bx, A.by, B.ax, B.ay, B.bx, B.by);
-      const ax = A.ax + (A.bx - A.ax) * st[0], ay = A.ay + (A.by - A.ay) * st[0], bx = B.ax + (B.bx - B.ax) * st[1], by = B.ay + (B.by - B.ay) * st[1];
-      let nx = bx - ax, ny = by - ay;
-      const d = Math.sqrt(nx * nx + ny * ny), R = A.r + B.r;
-      if (d >= R) continue;
-      if (A.up) this.knock(A, -2); if (B.up) this.knock(B, -2);
-      if (d < 1e-6) { nx = 1; ny = 0; } else { nx /= d; ny /= d; }
-      const pen = R - d, ua = st[0], ub = st[1];
-      const wa1 = A.im * (1 - ua), wa2 = A.im * ua, wb1 = B.im * (1 - ub), wb2 = B.im * ub;
-      const W = wa1 * (1 - ua) + wa2 * ua + wb1 * (1 - ub) + wb2 * ub, lam = pen / (W || 1e-9);
-      A.ax -= nx * lam * wa1; A.ay -= ny * lam * wa1; A.bx -= nx * lam * wa2; A.by -= ny * lam * wa2;
-      B.ax += nx * lam * wb1; B.ay += ny * lam * wb1; B.bx += nx * lam * wb2; B.by += ny * lam * wb2;
-    }
   };
 
   // a hoop flown through: it lights up and stays lit

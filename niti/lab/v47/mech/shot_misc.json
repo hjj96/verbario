@@ -1,2 +1,1 @@
-[{"scene":"sand1.json","at":[0.5,2.6,4.0],"clip":[110,90,220,450],"label":"sand"},
- {"scene":"pins1.json","at":[0.4,0.72,0.9,1.25,2.2],"clip":[90,360,310,170],"label":"skittles"}]
+[{"scene":"sand1.json","at":[0.5,2.6,4.0],"clip":[110,90,220,450],"label":"sand"}]
