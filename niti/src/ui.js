@@ -76,7 +76,7 @@
     const SCALE = [196.0, 220.0, 246.94, 293.66, 329.63, 392.0, 440.0, 493.88, 587.33, 659.25, 783.99];
     function init() {
       try {
-        if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+        if (ac) { if (ac.state !== 'running' && ac.state !== 'closed') ac.resume(); return; } // iOS also has 'interrupted'
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return;
         ac = new AC();
@@ -221,8 +221,11 @@
       o.connect(g); out(g, x, wet);
       o.start(t); o.stop(t + dur + 0.05);
     }
+    // the page is put away (another tab, the app in the background): the hall falls silent until it is back
+    function sleep() { try { if (ac && ac.state === 'running') ac.suspend(); } catch (e) { /* nothing to stop */ } }
+    function wake() { try { if (ac && ac.state !== 'running' && ac.state !== 'closed') ac.resume(); } catch (e) { /* the next touch wakes it */ } }
     return {
-      init, setMuted,
+      init, setMuted, sleep, wake,
       pluck(len, x) {
         if (!ac) return;
         const src = ac.createBufferSource(), g = ac.createGain();
@@ -4897,6 +4900,7 @@
     if (drHad && bg && !dg && !drape.on && drTries < 4) { drTries++; dg = initDrapeGL(); }
   }
   document.addEventListener('visibilitychange', regainGL);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) Sound.sleep(); else Sound.wake(); });
 
   // the very first open: a velvet curtain, lit from below, parts on the stage
   let drapeT = -1, drapeClose = false;
@@ -5389,7 +5393,7 @@
     g.strokeStyle = lit >= 1 ? COL.ink : lit > 0 ? '#9a9a9a' : '#4a4a4a'; g.lineWidth = 1.4; g.lineJoin = 'round'; path(); g.stroke();
   }
   // a door at the moment t of its showing (t null: not shown yet, so as it was when last looked at)
-  function drawDoor(a) {
+  function drawMenuDoor(a) {
     const g = a.g, w = a.w, h = DOOR_H, d = Math.min(2, window.devicePixelRatio || 1);
     if (!w) return;
     const t = a.t == null ? 0 : Math.max(0, a.t), k = smooth01(clamp(t / LIGHT_T, 0, 1));
@@ -5430,7 +5434,7 @@
       a.t = Math.min(a.end, a.t + dt);
       // a thread cut sings, as on the stage: the top note of the act's own chord
       if (a.snip && was < SNIP_T && a.t >= SNIP_T) Sound.pluckHz(hz((KEYS[a.ci + 1] || KEYS[1]).arp[3]), W * (a.ci % 2 ? 0.62 : 0.38), 0.3);
-      drawDoor(a);
+      drawMenuDoor(a);
       if (a.t < a.end) more = true;
     }
     if (more) doorRaf = requestAnimationFrame(doorFrame); else doorLast = 0;
@@ -5499,7 +5503,7 @@
       const w = Math.round(a.cv.getBoundingClientRect().width);
       if (!w) continue;
       if (w !== a.w) { a.w = w; a.cv.width = Math.round(w * d); a.cv.height = Math.round(DOOR_H * d); }
-      drawDoor(a);
+      drawMenuDoor(a);
     }
   }
   // what the doors have shown is not news any more
