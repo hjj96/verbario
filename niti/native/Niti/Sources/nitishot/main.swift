@@ -45,6 +45,7 @@ func frames(_ planFile: String, _ out: String, _ web: String?) {
   if plan["only"].isArray { stage.only = Set(plan["only"].items.compactMap { $0.str }) }
   stage.resize(width: plan["w"].or(390), height: plan["h"].or(844), devicePixelRatio: plan["dpr"].or(2))
   stage.load(Int(plan["level"].or(0)))
+  if plan["lessons"].truthy { stage.noIntro = false }
   let shots = Set(plan["shots"].items.compactMap { $0.int })
   var log: [String] = []
   for k in 0..<Int(plan["frames"].or(1)) {

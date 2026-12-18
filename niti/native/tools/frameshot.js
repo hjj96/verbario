@@ -16,6 +16,8 @@
 //   "only": ["drawBar", ...]         optional: of the drawing functions render() calls, only these draw
 //   "resultHeight": 212              optional, for nitishot: the height of the result's words (CSS px) that its host
 //                                    would tell the native stage; without it nitishot takes it from WEBDIR/shots.json
+//   "lessons": true                  optional: once the level is open, the ghost finger of its lesson shows (the
+//                                    intro and the curtain call stay off: they begin at the opening, before this)
 // }
 //
 // What is fixed: no intro, no curtain call, no lessons (__nitiNoIntro), the backdrop in 2D (__nitiNoGL; it is on its own
@@ -80,6 +82,7 @@ async function shoot(plan, out) {
     }, { seed: plan.seed == null ? 1 : plan.seed, level: plan.level || 0 });
     await pg.goto('file://' + file);
     await pg.waitForFunction(() => window.__niti && window.__niti.world);
+    if (plan.lessons) await pg.evaluate(() => { window.__nitiNoIntro = false; });
     const meta = await pg.evaluate(() => ({ hidden: document.hidden, w: document.getElementById('stage').width, h: document.getElementById('stage').height }));
     if (meta.hidden) throw new Error('the page is hidden: it would not step');
     const shots = new Set(plan.shots || []), acts = plan.acts || {}, log = [];

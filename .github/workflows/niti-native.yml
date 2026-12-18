@@ -1,7 +1,7 @@
 # niti-native: tests the native app's package (niti/native/Niti) on a Mac with Apple silicon, where the app will run.
 # The engine's physics there must be the web build's to the last bit, as on Linux; the canvas (Core Graphics) must draw
-# the test card as Chromium does; the drawing code must build for iOS. The results come back as annotations of the
-# check run: the toolchain, the test summary, the canvas comparison and any errors.
+# the test card as Chromium does; the stage (and with it the engine and the canvas) must build for iOS. The results
+# come back as annotations of the check run: the toolchain, the test summary, the canvas comparison and any errors.
 name: niti-native
 
 on:
@@ -31,8 +31,8 @@ jobs:
         working-directory: niti/native/Niti
         run: |
           set -o pipefail
-          xcodebuild build -scheme NitiDraw -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -quiet 2>&1 | tee ios.log
-          echo "::notice title=ios::NitiCore and NitiDraw build for iOS"
+          xcodebuild build -scheme NitiStage -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -quiet 2>&1 | tee ios.log
+          echo "::notice title=ios::NitiCore, NitiDraw and NitiStage build for iOS"
       - name: Results as annotations
         if: always()
         working-directory: niti/native/Niti

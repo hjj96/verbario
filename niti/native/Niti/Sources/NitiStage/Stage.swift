@@ -107,6 +107,7 @@ public final class Stage {
   var inChain: Set<Int> = []                   // platform.inChain: a plain ledge drawn as part of a slope
   var haloCv: Canvas? = nil                    // the soft light round a spark
   var pupCv: Canvas? = nil                     // a fading puppet is drawn whole on it, then laid down faint
+  var layerCv: Canvas? = nil  // the layer the pulling hand is drawn on while time runs back (ui.js layerCv)
   var darkCv: Canvas? = nil, wonAt = -1.0     // the dark of a dark stage, with holes where the lights are; when she won
   var wakeT: [Int: Wake] = [:]                 // under the light rule: each hook, awake or asleep, and when it woke
   weak var wakeW: World? = nil                 // the world wakeT is of
