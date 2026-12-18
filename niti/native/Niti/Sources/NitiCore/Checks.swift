@@ -267,7 +267,7 @@ extension World {
     }
   }
 
-  func poolAt(_ x: Double, _ y: Double) -> Pool? {
+  public func poolAt(_ x: Double, _ y: Double) -> Pool? {
     for q in pools where x >= q.x1 && x <= q.x2 && y <= q.bottom + 20 { return q }
     return nil
   }

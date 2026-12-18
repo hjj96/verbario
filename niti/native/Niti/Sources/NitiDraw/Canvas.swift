@@ -376,6 +376,12 @@ open class Canvas {
     guard [sx, sy, sw, sh, dx, dy, dw, dh].allSatisfy({ $0.isFinite }) else { return }
     backendDrawImage(img, sx, sy, sw, sh, dx, dy, dw, dh, st)
   }
+  public func createLinearGradient(_ x0: Double, _ y0: Double, _ x1: Double, _ y1: Double) -> Gradient {
+    Gradient(.linear(x0, y0, x1, y1))
+  }
+  public func createRadialGradient(_ x0: Double, _ y0: Double, _ r0: Double, _ x1: Double, _ y1: Double, _ r1: Double) -> Gradient {
+    Gradient(.radial(x0, y0, r0, x1, y1, r1))
+  }
   /// a canvas of the same kind, to draw into and then onto this one (document.createElement('canvas'))
   open func makeCanvas(_ w: Int, _ h: Int) -> Canvas { fatalError("makeCanvas: no backend") }
   /// putImageData: straight RGBA bytes, row by row, w × h of them at (x, y) in pixels (no transform, no blending)

@@ -7,7 +7,7 @@ extension World {
     let t0 = k >= 0 && k < rigT0.count ? rigT0[k] : 0
     return truthy(t0) ? jmax(0, t - t0) : t
   }
-  func placeBlades(_ t: Double) {
+  public func placeBlades(_ t: Double) {
     for b in blades {
       guard b.rig >= 0, b.rig < rigs.count, rigs[b.rig].t == "snip" else { b.off = true; continue }
       let rig = rigs[b.rig]
@@ -17,7 +17,7 @@ extension World {
       b.off = p.2 > 0.02
     }
   }
-  func moveRigs(_ t: Double) {
+  public func moveRigs(_ t: Double) {
     if rigs.isEmpty { return }
     for m in movers {
       let pl = platforms[m.pl], a = rigAnchor(rigs[m.rig], 0, 0, m.ang, rigT(m.rig, t))
