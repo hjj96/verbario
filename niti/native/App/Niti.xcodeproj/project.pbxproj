@@ -21,6 +21,7 @@
 		7795C33380C65D90E60018AB /* NitiStage in Frameworks */ = {isa = PBXBuildFile; productRef = 4B7CCA1F0C422CDBBE2A9649 /* NitiStage */; };
 		7FE3044DC99131F5743850D7 /* Overlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF9DFF5310B68652C933513E /* Overlay.swift */; };
 		C9A0FA326824F935FB8580BF /* IBMPlexMono-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = B1E0B28A6D5CD3D5CBEC8635 /* IBMPlexMono-Medium.ttf */; };
+		CA8D48C6A59452DBD8C26910 /* ProgrammeModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2535414478CF9140AF5AF5B6 /* ProgrammeModel.swift */; };
 		D6A8C9187FE9EE013DB154F1 /* OFL-BodoniModa.txt in Resources */ = {isa = PBXBuildFile; fileRef = ACB458088582D49AF3212E93 /* OFL-BodoniModa.txt */; };
 		DFF223D6F81BDE3A51473F38 /* NitiDraw in Frameworks */ = {isa = PBXBuildFile; productRef = 334FEB191A99BF19798E36D4 /* NitiDraw */; };
 		E34C3C0AF132F2FA8705A98D /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44CCDDE28C493C61F354282F /* Haptics.swift */; };
@@ -32,6 +33,7 @@
 /* Begin PBXFileReference section */
 		0A82894A5977BCD252BBDF46 /* IBMPlexMono-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "IBMPlexMono-Regular.ttf"; sourceTree = "<group>"; };
 		25160176069DDD11B8237108 /* Face.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Face.swift; sourceTree = "<group>"; };
+		2535414478CF9140AF5AF5B6 /* ProgrammeModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgrammeModel.swift; sourceTree = "<group>"; };
 		44CCDDE28C493C61F354282F /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
 		52F98EE4532AB3078E61BB34 /* Game.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game.swift; sourceTree = "<group>"; };
 		6DEE5A492AC2D096A5A7629D /* Niti */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Niti; path = ../Niti; sourceTree = SOURCE_ROOT; };
@@ -117,6 +119,7 @@
 				6ED347D6A2175FCC7C493CF6 /* Info.plist */,
 				DF9DFF5310B68652C933513E /* Overlay.swift */,
 				9D927F15E4280C3971C8A8F1 /* Programme.swift */,
+				2535414478CF9140AF5AF5B6 /* ProgrammeModel.swift */,
 				FD07BBAF413942F977D47AB8 /* StageView.swift */,
 				3C0C0AAE610BA5966E45B68D /* Fonts */,
 			);
@@ -214,6 +217,7 @@
 				4A0FD6CF75A8BA8F58345274 /* Icons.swift in Sources */,
 				7FE3044DC99131F5743850D7 /* Overlay.swift in Sources */,
 				3B4FAB207116FA0BB6B4A7C6 /* Programme.swift in Sources */,
+				CA8D48C6A59452DBD8C26910 /* ProgrammeModel.swift in Sources */,
 				748756B0792535A4774EFE38 /* StageView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

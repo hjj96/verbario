@@ -1,0 +1,142 @@
+{
+ "plan": {
+  "best": {
+   "l01": 1,
+   "l02": 2,
+   "l03": 3,
+   "l05": 1,
+   "a09": 2,
+   "n09": 3,
+   "a03": 1,
+   "l06": 2,
+   "a04": 3,
+   "n03": 1,
+   "l07": 2,
+   "l08": 3,
+   "l09": 1,
+   "big1": 2,
+   "pz1": 3,
+   "tz1": 1,
+   "k06": 2,
+   "rv17": 1,
+   "hp1": 2,
+   "t05": 3,
+   "hp4": 1,
+   "pz2": 2,
+   "hc2": 3,
+   "hp6": 1,
+   "hp5": 2,
+   "ho1": 3,
+   "ho2": 1,
+   "hc1": 2,
+   "rv07": 3,
+   "g02": 1,
+   "g03": 2,
+   "g17": 3,
+   "r1": 1
+  },
+  "seen": {
+   "l09": true,
+   "big1": true,
+   "rv17": true,
+   "hp1": true,
+   "t05": true,
+   "hp4": true,
+   "pz2": true,
+   "hc2": true,
+   "hp6": true,
+   "hp5": true,
+   "ho1": true,
+   "ho2": true,
+   "hc1": true,
+   "rv07": true,
+   "g02": true,
+   "g03": true,
+   "g17": true
+  },
+  "last": 0,
+  "mid": 34,
+  "end": 120
+ },
+ "sc": 0.975,
+ "doors": {
+  "w": 173,
+  "px": [
+   346,
+   192
+  ],
+  "counts": {
+   "start": [
+    "12 levels",
+    "2 of 12",
+    "12 of 12",
+    "3 of 12",
+    "12 levels",
+    "12 levels",
+    "12 levels",
+    "12 levels",
+    "12 levels",
+    "12 levels"
+   ],
+   "mid": [
+    "12 of 12",
+    "5 of 12",
+    "12 of 12",
+    "3 of 12",
+    "1 of 12",
+    "12 levels",
+    "12 levels",
+    "12 levels",
+    "12 levels",
+    "12 levels"
+   ],
+   "end": [
+    "12 of 12",
+    "5 of 12",
+    "12 of 12",
+    "3 of 12",
+    "1 of 12",
+    "12 levels",
+    "12 levels",
+    "12 levels",
+    "12 levels",
+    "12 levels"
+   ]
+  }
+ },
+ "legend": {
+  "n": 26,
+  "px": [
+   168,
+   168
+  ],
+  "names": [
+   "Thread / cut it",
+   "Elastic / pulls back",
+   "Cable / can’t be cut",
+   "Greying / be quick",
+   "String / pluck it",
+   "Hook / catches",
+   "Hook asleep / wakes in light",
+   "Lamp / a button lights it",
+   "Lantern / carry it or drop it",
+   "Carriage / lead it",
+   "Winch / crank it",
+   "Ring / pull down",
+   "Slide / downhill",
+   "Gate / on a button",
+   "Floor-to-be / on a button",
+   "Button / weigh down",
+   "Trampoline / bounces up",
+   "Glass / breaks if dropped",
+   "Trapeze / loop grabs",
+   "Balance / tips over",
+   "Wind / blows ahead",
+   "Water & tap / they float",
+   "Hoop / fly through it",
+   "Wings / off one side, on the other",
+   "Sandbag / gets lighter",
+   "Door / the way out"
+  ]
+ }
+}

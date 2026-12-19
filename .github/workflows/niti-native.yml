@@ -108,10 +108,12 @@ jobs:
           shot 3-water 5 -NitiNoIntro YES -NitiLevel 74
           shot 4-dark 5 -NitiNoIntro YES -NitiLevel 96
           shot 5-hand 5 -NitiNoIntro YES -NitiLevel 108
-          shot 6-programme 4 -NitiMenu YES
+          shot 6-programme 4 -NitiFresh YES -NitiSeed YES -NitiLevel 13 -NitiMenu YES
           shot 7-stats 9 -NitiNoIntro YES -NitiLevel 12 -NitiStats YES
           shot 8-curtain 4 -NitiNoIntro YES -NitiLevel 11 -NitiDemo next
           shot 9-flat 5 -NitiNoIntro YES -NitiLevel 74 -NitiFlat YES
+          shot 10-act 4 -NitiFresh YES -NitiSeed YES -NitiLevel 13 -NitiMenu YES -NitiMenuPage 1 -NitiNotes YES
+          shot 11-props 4 -NitiMenu YES -NitiMenuPage props
           xcrun simctl terminate "$UDID" "$BID" || true
           grep -h NitiStats shots/7-stats.log | tail -3 | sed 's/^/::notice title=frame time::/' || true
           for f in shots/*.png; do

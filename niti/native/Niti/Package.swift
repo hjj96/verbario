@@ -21,7 +21,7 @@ var targets: [Target] = [
   .testTarget(name: "NitiCoreTests", dependencies: ["NitiCore"], resources: [.copy("Resources/web-traces.txt")]),
   .testTarget(name: "NitiDrawTests", dependencies: drawTestDeps,
               resources: [.copy("Resources/card-basic.json"), .copy("Resources/card-basic-web.png")]),
-  .testTarget(name: "NitiStageTests", dependencies: stageTestDeps),
+  .testTarget(name: "NitiStageTests", dependencies: stageTestDeps, resources: [.copy("Resources")]),
 ]
 var products: [Product] = [
   .library(name: "NitiCore", targets: ["NitiCore"]),

@@ -4,6 +4,10 @@
 //   -NitiFresh YES    forget the progress first
 //   -NitiNoIntro YES  no intro, no curtain call, no lessons (the stage's noIntro)
 //   -NitiMenu YES     open the programme
+//   -NitiMenuPage P   and turn to a page of it: an act (from 0) or "props"
+//   -NitiNotes YES    the director's notes on
+//   -NitiSeed YES     a progress to show (act one done since the programme was last looked at, two partly played
+//                     since, three done and seen, four and five partly played)
 //   -NitiDemo cut     a finger cuts across the stage 1.5 s in (on the first level: the cut that frees her)
 //   -NitiDemo next    the next scene is called 1.5 s in, the curtain call on even with -NitiNoIntro (from the last
 //                     scene of an act: the curtain closes and opens again)
@@ -11,12 +15,16 @@
 //   -NitiFlat YES     no back of the stage on the GPU: the stage draws its own (flat) light and curtain on its canvas
 
 import Foundation
+import NitiCore
 
 final class Demo {
   let level: Int?
   let fresh: Bool
   let noIntro: Bool
   let menu: Bool
+  let menuPage: String?
+  let notes: Bool
+  let seed: Bool
   let act: String?
   let stats: Bool
   let flat: Bool
@@ -31,9 +39,32 @@ final class Demo {
     fresh = d.bool(forKey: "NitiFresh")
     noIntro = d.bool(forKey: "NitiNoIntro")
     menu = d.bool(forKey: "NitiMenu")
+    menuPage = d.string(forKey: "NitiMenuPage")
+    notes = d.bool(forKey: "NitiNotes")
+    seed = d.bool(forKey: "NitiSeed")
     act = d.string(forKey: "NitiDemo")
     stats = d.bool(forKey: "NitiStats")
     flat = d.bool(forKey: "NitiFlat")
+  }
+
+  /// the progress of -NitiSeed, written where the app keeps it (the web's names, niti.best and niti.seen)
+  static func seedProgress(_ levels: [J]) {
+    var by: [Int: [String]] = [:]
+    for lv in levels { by[lv["ch"].int ?? 1, default: []].append(lv["id"].str ?? "") }
+    // act: how many passed, how many of those the doors have shown
+    let want: [Int: (Int, Int)] = [1: (99, 0), 2: (5, 2), 3: (99, 99), 4: (3, 3), 5: (1, 0)]
+    var best: [String: Int] = [:], seen: [String: Bool] = [:]
+    for (ch, (won, shown)) in want {
+      for (i, id) in (by[ch] ?? []).prefix(won).enumerated() {
+        best[id] = i % 3 + 1
+        if i < shown { seen[id] = true }
+      }
+    }
+    func json(_ o: [String: Any]) -> String {
+      (try? JSONSerialization.data(withJSONObject: o, options: [.sortedKeys])).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+    }
+    UserDefaults.standard.set(json(best), forKey: "niti.best")
+    UserDefaults.standard.set(json(seen), forKey: "niti.seen")
   }
 
   /// before each frame of the play (its time in ms)

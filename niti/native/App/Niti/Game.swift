@@ -25,6 +25,8 @@ final class Game: ObservableObject {
   let stage: Stage
   let progress: Saved
   let demo: Demo
+  /// the programme while it is open: its page, its doors and their showing
+  let bill = ProgrammeModel()
 
   // ---------- the bar at the top ----------
   @Published var num = "01"
@@ -68,7 +70,9 @@ final class Game: ObservableObject {
     if demo.fresh {
       for k in ["best", "pages", "lessons", "seen", "last", "muted", "ghost", "notes"] { UserDefaults.standard.removeObject(forKey: "niti." + k) }
     }
+    if demo.seed { Demo.seedProgress(Levels.all) }
     progress = Saved(Defaults())
+    if demo.notes { progress.notes = true }
     stage = Stage(makeCanvas: { CGCanvas(width: $0, height: $1) })
     stage.lessons = progress.lessons
     stage.pages = progress.pages
@@ -99,7 +103,10 @@ final class Game: ObservableObject {
     let i = demo.level ?? progress.last
     stage.load(i >= 0 && i < stage.levels.count ? i : 0)
     playing = true
-    if demo.menu { openMenu() }
+    if demo.menu {
+      openMenu()
+      if let pg = demo.menuPage { bill.show(pg == "props" ? .props : .act(max(0, min(CHAPTERS.count - 1, Int(pg) ?? 0)))) }
+    }
   }
   /// the window's safe area, from the stage's view (kept for the next turn of the run loop: it comes during a layout)
   func setSafe(_ i: UIEdgeInsets) {
@@ -127,11 +134,17 @@ final class Game: ObservableObject {
   func again() { stage.again() }
   func askHint() { stage.hint() }
   func next() { stage.next() }
+  /// the programme opens on its doors, built from the progress as it stands (ui.js openMenu)
   func openMenu() {
+    if menuOpen { return }
+    bill.open(stage, progress, reduced: stage.reduced)
     menuOpen = true
     stage.menuOpen = true
   }
+  /// it closes: what its doors showed is not news any more (ui.js closeMenu)
   func closeMenu() {
+    if !menuOpen { return }
+    bill.close(stage, progress)
     menuOpen = false
     stage.menuOpen = false
   }
@@ -147,6 +160,7 @@ final class Game: ObservableObject {
     progress.reset()
     stage.pages = []
     stage.lessons = []
+    bill.rebuild(stage, progress)
     objectWillChange.send()
   }
 
