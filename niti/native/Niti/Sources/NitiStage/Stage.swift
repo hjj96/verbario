@@ -24,9 +24,11 @@ public enum StageUI {
   case hideResult
   case act(num: String, name: String, on: Bool)  // the curtain between the acts: its words, shown or hidden
   case actHide
+  case actPlay                    // the play goes on behind the opening curtain: what the act's words hid comes back
   case menu                       // the programme opens (after the last level)
   case buzz([Int])                // a short vibration
   case learned(String)            // a gesture was made for the first time: its lesson is done (keep it)
+  case page(Int)                  // an act's page of the diary was shown with the puppeteer's hand (keep it)
 }
 
 public final class Stage {
@@ -216,6 +218,8 @@ public final class Stage {
     }
   }
   var cameo: Cameo? = nil, cameoNext = false, diaryT = 0.0
+  /// a page of the diary is up at the foot of the stage (ui.js: the diary element not hidden)
+  var diaryOn = false
   func chapterStart(_ i: Int) -> Bool { i == 0 || levels[i - 1]["ch"].d != levels[i]["ch"].d }
   func wantsCameo(_ i: Int) -> Bool {
     let ch = levels[i]["ch"].int ?? 1
@@ -224,7 +228,7 @@ public final class Stage {
   func startCameo() {
     let ci = (level["ch"].int ?? 1) - 1
     guard ci >= 0 && ci < CHAPTERS.count else { return }
-    pages.insert(ci + 1)
+    pages.insert(ci + 1); onUI(.page(ci + 1))
     // in the last chapter the hand is on the stage itself: it comes down to take its bar
     let hr = level["rigs"].items.firstIndex { $0["hand"].truthy } ?? -1
     let top = -oy / sc
@@ -273,9 +277,12 @@ public final class Stage {
     onUI(.diary(page: "From the puppeteer’s diary · " + roman, text: text))
     onUI(.hintFade(true))
     diaryT = 0
+    diaryOn = true
   }
   func hideDiary(_ now: Bool) {
     diaryT = 0
+    if !diaryOn { return }
+    diaryOn = false
     onUI(.hideDiary(now: now))
     if !now && !(idx < 2 && firstCut) { onUI(.hintFade(false)) }
   }
@@ -376,12 +383,13 @@ public final class Stage {
   func actBegin() {
     guard let a = act else { return }
     a.began = true
+    onUI(.actPlay)
     if state == .act { state = a.resume ?? .play }
     if a.meet { applyCam(); startCameo() }
   }
   func endAct() {
     guard let a = act else { return }
-    if !a.began { if a.closed { actBegin() } else { act = nil } }
+    if !a.began { if a.closed { actBegin() } else { act = nil; onUI(.actPlay) } }
     act = nil
     onUI(.actHide)
   }
@@ -595,4 +603,6 @@ public final class Stage {
     }
     return M.round(clamp(need, 0, M.max(0, room)))
   }
+  /// the host has laid out the result's words (resultHeight is new): the stage steps up out of their way again
+  public func resultResized() { if resultShown { liftTo = resultLift() } }
 }

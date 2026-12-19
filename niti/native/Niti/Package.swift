@@ -6,8 +6,10 @@
 import PackageDescription
 
 var drawTestDeps: [Target.Dependency] = ["NitiCore", "NitiDraw"]
+var stageTestDeps: [Target.Dependency] = ["NitiCore", "NitiDraw", "NitiStage"]
 #if os(Linux)
 drawTestDeps.append("NitiCairo")
+stageTestDeps.append("NitiCairo")
 #endif
 
 var targets: [Target] = [
@@ -18,6 +20,7 @@ var targets: [Target] = [
   .testTarget(name: "NitiCoreTests", dependencies: ["NitiCore"], resources: [.copy("Resources/web-traces.txt")]),
   .testTarget(name: "NitiDrawTests", dependencies: drawTestDeps,
               resources: [.copy("Resources/card-basic.json"), .copy("Resources/card-basic-web.png")]),
+  .testTarget(name: "NitiStageTests", dependencies: stageTestDeps),
 ]
 #if os(Linux)
 targets += [

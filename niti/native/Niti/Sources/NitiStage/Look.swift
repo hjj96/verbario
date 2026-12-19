@@ -69,8 +69,8 @@ let GLINT_T = 0.34
 let WING_IN = 20.0
 let REC_EVERY = 2, REC_MAX = 1800  // a frame every 2 physics steps (60 per second), up to 30 s
 
-let ACT_WORDS = ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"]
-let ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
+public let ACT_WORDS = ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"]
+public let ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
 
 // ---------- effects ----------
 /// a sliver of glass's floor: the top of a ledge under it

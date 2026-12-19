@@ -2,6 +2,8 @@
 # The engine's physics there must be the web build's to the last bit, as on Linux; the canvas (Core Graphics) must draw
 # the test card as Chromium does; the stage (and with it the engine and the canvas) must build for iOS. The results
 # come back as annotations of the check run: the toolchain, the test summary, the canvas comparison and any errors.
+# The app (niti/native/App) is built for the simulator and for devices (unsigned), then played on an iPhone simulator:
+# its pictures are kept as an artifact and printed into the job's log (base64, between SHOT and END lines).
 name: niti-native
 
 on:
@@ -41,3 +43,89 @@ jobs:
           grep -E "^card:" test.log | sed 's/^/::notice title=canvas::/' || true
           grep -E "error:|failed|differs" test.log | head -40 | sed 's/^/::error::/' || true
           grep -E "error:" ios.log 2>/dev/null | head -20 | sed 's/^/::error title=ios::/' || true
+
+  app:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild build -project niti/native/App/Niti.xcodeproj -scheme Niti -configuration Release \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 \
+            | tee app.log | grep -E "error:|warning:.*/App/Niti/|BUILD (SUCCEEDED|FAILED)" | head -80
+          echo "::notice title=app::the app builds for the iOS simulator"
+      - name: Build for devices (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild build -project niti/native/App/Niti.xcodeproj -scheme Niti -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build-device CODE_SIGNING_ALLOWED=NO 2>&1 \
+            | tee device.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" | head -40
+          echo "::notice title=app::the app builds for iOS devices"
+      - name: Play it on a simulator
+        run: |
+          UDID=$(xcrun simctl list devices available --json | python3 -c '
+          import json, re, sys
+          devs = json.load(sys.stdin)["devices"]
+          def ver(rt):
+              m = re.search(r"iOS-(\d+)-(\d+)", rt)
+              return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+          best = None
+          for rt in sorted(devs, key=ver):
+              if "iOS" not in rt:
+                  continue
+              for d in devs[rt]:
+                  n = d["name"]
+                  if n.startswith("iPhone") and re.search(r"iPhone \d+ Pro$", n):
+                      best = (d["udid"], n, rt)
+          if best is None:
+              for rt in sorted(devs, key=ver):
+                  for d in devs[rt]:
+                      if d["name"].startswith("iPhone"):
+                          best = (d["udid"], d["name"], rt)
+          print(best[0] if best else "")
+          sys.stderr.write("simulator: %s %s\n" % (best[1], best[2]) if best else "no iPhone simulator\n")
+          ')
+          test -n "$UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          APP=build/Build/Products/Release-iphonesimulator/Niti.app
+          xcrun simctl install "$UDID" "$APP"
+          BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          mkdir -p shots
+          shot() {
+            name=$1; wait=$2; shift 2
+            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+            xcrun simctl launch --stderr="$PWD/shots/$name.log" "$UDID" "$BID" "$@"
+            sleep "$wait"
+            xcrun simctl io "$UDID" screenshot "shots/$name.png"
+          }
+          shot 1-first 5 -NitiFresh YES -NitiLevel 0
+          shot 2-won 11 -NitiFresh YES -NitiLevel 0 -NitiDemo cut
+          shot 3-water 5 -NitiNoIntro YES -NitiLevel 74
+          shot 4-dark 5 -NitiNoIntro YES -NitiLevel 96
+          shot 5-hand 5 -NitiNoIntro YES -NitiLevel 108
+          shot 6-programme 4 -NitiMenu YES
+          shot 7-stats 9 -NitiNoIntro YES -NitiLevel 12 -NitiStats YES
+          xcrun simctl terminate "$UDID" "$BID" || true
+          grep -h NitiStats shots/7-stats.log | tail -3 | sed 's/^/::notice title=frame time::/' || true
+          for f in shots/*.png; do
+            n=$(basename "$f" .png)
+            sips -Z 960 -s format jpeg -s formatOptions 62 "$f" --out "shots/$n.jpg" >/dev/null
+            echo "SHOT $n"
+            base64 -i "shots/$n.jpg" -b 100
+            echo "END $n"
+          done
+      - name: Pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: niti-app-shots
+          path: shots
+          if-no-files-found: ignore
+      - name: Results as annotations
+        if: always()
+        run: |
+          grep -E "error:" app.log 2>/dev/null | sort -u | head -30 | sed 's/^/::error title=app::/' || true
+          grep -E "error:" device.log 2>/dev/null | sort -u | head -10 | sed 's/^/::error title=device::/' || true

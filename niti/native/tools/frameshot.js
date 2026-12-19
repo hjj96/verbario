@@ -10,9 +10,10 @@
 //   "seed": 1,                       Math.random is mulberry32 from this seed (the same numbers as Dice in Trace.swift)
 //   "frames": 120,                   how many frames are played, 1/60 s apart
 //   "shots": [0, 60, 119],           after which frames the stage is taken (OUTDIR/NNNN.png)
-//   "acts": { "40": [["down", x, y], ["move", x, y], ["up", x, y], ["key", "1"]] },
+//   "acts": { "40": [["down", x, y], ["move", x, y], ["up", x, y], ["key", "1"], ["button", "btn-hint"]] },
 //                                    input before a frame: pointer events at points of the world (made screen points
-//                                    as the page itself would: x * sc + ox), keys by name
+//                                    as the page itself would: x * sc + ox), keys by name, a click on a button of the
+//                                    page by its id (btn-hint, btn-again, btn-restart, btn-next; hidden or not)
 //   "only": ["drawBar", ...]         optional: of the drawing functions render() calls, only these draw
 //   "resultHeight": 212              optional, for nitishot: the height of the result's words (CSS px) that its host
 //                                    would tell the native stage; without it nitishot takes it from WEBDIR/shots.json
@@ -91,6 +92,7 @@ async function shoot(plan, out) {
         await pg.evaluate((a) => {
           const cv = document.getElementById('stage');
           if (a[0] === 'key') { window.dispatchEvent(new KeyboardEvent('keydown', { key: a[1], bubbles: true })); return; }
+          if (a[0] === 'button') { document.getElementById(a[1]).click(); return; }
           const p = window.__niti.toScreen(a[1], a[2]);
           const type = { down: 'pointerdown', move: 'pointermove', up: 'pointerup' }[a[0]];
           cv.dispatchEvent(new PointerEvent(type, { clientX: p.x, clientY: p.y, pointerId: a[3] || 1, bubbles: true, cancelable: true, isPrimary: true }));

@@ -53,6 +53,17 @@ func frames(_ planFile: String, _ out: String, _ web: String?) {
     for a in plan["acts"][String(k)].items {
       let kind = a[0].str ?? ""
       if kind == "key" { stage.keyDown(a[1].str ?? ""); continue }
+      if kind == "button" {
+        // a button of the page around the stage, by its id there
+        switch a[1].str ?? "" {
+        case "btn-hint": stage.hint()
+        case "btn-again": stage.again()
+        case "btn-restart": stage.restart()
+        case "btn-next": stage.next()
+        default: fail("acts: no such button: " + (a[1].str ?? ""))
+        }
+        continue
+      }
       let p = stage.toScreen(a[1].num ?? .nan, a[2].num ?? .nan), id = a[3].int ?? 1
       switch kind {
       case "down": stage.pointerDown(id, p.x, p.y)

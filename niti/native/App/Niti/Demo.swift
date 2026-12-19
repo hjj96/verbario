@@ -1,0 +1,66 @@
+// Demo.swift — launch arguments for checks and pictures of the app, as `xcrun simctl launch <device> <app> -NitiLevel 12`
+// passes them (UserDefaults reads `-Name value` from the arguments):
+//   -NitiLevel N      open level N (from 0) instead of the last one played
+//   -NitiFresh YES    forget the progress first
+//   -NitiNoIntro YES  no intro, no curtain call, no lessons (the stage's noIntro)
+//   -NitiMenu YES     open the programme
+//   -NitiDemo cut     a finger cuts across the stage 1.5 s in (on the first level: the cut that frees her)
+//   -NitiStats YES    how long a frame takes, every 2 s, on stderr
+
+import Foundation
+
+final class Demo {
+  let level: Int?
+  let fresh: Bool
+  let noIntro: Bool
+  let menu: Bool
+  let act: String?
+  let stats: Bool
+  private var t0 = -1.0
+  private var step = 0
+  // the frames since the last line of stats: how many, how long they took in all, the longest
+  private var n = 0, busy = 0.0, worst = 0.0, since = -1.0
+
+  init() {
+    let d = UserDefaults.standard
+    level = d.object(forKey: "NitiLevel") != nil ? d.integer(forKey: "NitiLevel") : nil
+    fresh = d.bool(forKey: "NitiFresh")
+    noIntro = d.bool(forKey: "NitiNoIntro")
+    menu = d.bool(forKey: "NitiMenu")
+    act = d.string(forKey: "NitiDemo")
+    stats = d.bool(forKey: "NitiStats")
+  }
+
+  /// before each frame of the play (its time in ms)
+  func tick(_ ms: Double, _ game: Game) {
+    if t0 < 0 { t0 = ms }
+    let t = (ms - t0) / 1000
+    if act == "cut" {
+      // a swipe across the thread of the first level, from left to right, over three frames
+      let s = game.stage
+      if step == 0 && t > 1.5 {
+        let p = s.toScreen(140, 180)
+        s.pointerDown(9001, p.x, p.y); step = 1
+      } else if step == 1 && t > 1.55 {
+        let a = s.toScreen(200, 180), b = s.toScreen(280, 180)
+        s.pointerMove(9001, [a, b]); step = 2
+      } else if step == 2 && t > 1.6 {
+        s.pointerUp(9001); step = 3
+      }
+    }
+  }
+
+  /// after each frame: how long the play and its picture took (seconds), at its time (ms)
+  func measured(_ dt: Double, _ ms: Double) {
+    guard stats else { return }
+    if since < 0 { since = ms }
+    n += 1; busy += dt; worst = max(worst, dt)
+    if ms - since >= 2000 {
+      let fps = Double(n) * 1000 / (ms - since), mean = busy / Double(n) * 1000
+      let line = "NitiStats fps=\(fixed(fps)) frame=\(fixed(mean))ms worst=\(fixed(worst * 1000))ms\n"
+      FileHandle.standardError.write(Data(line.utf8))
+      n = 0; busy = 0; worst = 0; since = ms
+    }
+  }
+  private func fixed(_ x: Double) -> String { String(Double(Int(x * 100 + 0.5)) / 100) }
+}
