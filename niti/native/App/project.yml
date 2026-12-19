@@ -31,6 +31,8 @@ targets:
         product: NitiDraw
       - package: Niti
         product: NitiStage
+      - package: Niti
+        product: NitiMetal
     info:
       path: Niti/Info.plist
       properties:

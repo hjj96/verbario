@@ -4,7 +4,11 @@
 //        nitishot diff A.png B.png OUT.png          how far two frames are apart: numbers, and A | B | difference
 //        nitishot frames PLAN.json OUTDIR [WEBDIR]  the stage plays a plan of tools/frameshot.js and its shots are
 //                                                   saved as OUTDIR/NNNN.png; with WEBDIR (frameshot.js's OUTDIR for
-//                                                   the same plan) each shot is held to the web's, NNNN-diff.png
+//                                                   the same plan) each shot is held to the web's, NNNN-diff.png.
+//                                                   With "back" in the plan the stage works out the back of the stage
+//                                                   and the curtain for a GPU (as the app has it): what the shaders are
+//                                                   given (NNNN-back.json, NNNN-drape.json) and the map of shadows
+//                                                   (NNNN-mask.png) are held to the web's too
 import Foundation
 import NitiCairo
 import NitiCore
@@ -43,6 +47,7 @@ func frames(_ planFile: String, _ out: String, _ web: String?) {
     stage.resultHeight = j["shots"].items.compactMap { $0["res"].num }.max() ?? 0
   }
   if plan["only"].isArray { stage.only = Set(plan["only"].items.compactMap { $0.str }) }
+  if let q = plan["back"].num, q > 0 { stage.bg = true; stage.fixedBackQ = q }
   stage.resize(width: plan["w"].or(390), height: plan["h"].or(844), devicePixelRatio: plan["dpr"].or(2))
   stage.load(Int(plan["level"].or(0)))
   if plan["lessons"].truthy { stage.noIntro = false }
@@ -87,10 +92,74 @@ func frames(_ planFile: String, _ out: String, _ web: String?) {
         line += "  " + d.summary
       } else { line += "  (no web frame of this size)" }
     }
+    if stage.bg { line += backCheck(stage, out + "/" + name, web.map { $0 + "/" + name }) }
     log.append(line)
     print(line)
   }
   try? (log.joined(separator: "\n") + "\n").write(toFile: out + "/shots.txt", atomically: true, encoding: .utf8)
+}
+
+/// the back of the stage as the web's frameshot.js writes it (its uniforms, the arrays padded as ui.js pads them)
+func backJSON(_ b: Back) -> [String: Any] {
+  func pad(_ a: [Double], _ n: Int) -> [Double] { a + [Double](repeating: 0, count: n - a.count) }
+  return ["w": b.w, "h": b.h, "px": b.px, "ox": b.ox, "oy": b.oy, "sc": b.sc, "cox": b.cox, "coy": b.coy,
+          "shK": [b.shKx, b.shKy], "shT": [b.shTx, b.shTy], "t": b.t, "bar": b.bar, "topCss": b.topCss, "view": b.view,
+          "mood": b.mood, "doorCol": b.doorCol, "spot": pad(b.spots, 16), "ns": b.spots.count / 4, "door": pad(b.doors, 16),
+          "doorB": pad(b.doorsB, 16), "nd": b.doors.count / 4, "dark": pad(b.darks, 12), "nk": b.darks.count / 4, "k": b.k,
+          "maskW": b.maskW, "maskH": b.maskH]
+}
+func curtainJSON(_ c: Curtain) -> [String: Any] {
+  ["w": c.w, "h": c.h, "px": c.px, "viewW": c.viewW, "viewH": c.viewH, "t": c.t, "lit": c.lit,
+   "halves": c.halves.map { ["mir": $0.mir, "seed": $0.seed, "waves": $0.waves, "verts": $0.verts.map { Double($0) }] as [String: Any] }]
+}
+func numbers(_ v: Any) -> [Double] {
+  if let a = v as? [Any] { return a.flatMap(numbers) }
+  if let d = v as? [String: Any] { return d.keys.sorted().flatMap { numbers(d[$0]!) } }
+  if let n = v as? NSNumber { return [n.doubleValue] }
+  return []
+}
+/// how far two JSON objects' numbers are apart, key by key: the largest gap, and where
+func gap(_ a: [String: Any], _ b: [String: Any]) -> String {
+  var worst = 0.0, at = "", missing: [String] = []
+  for k in a.keys.sorted() {
+    guard let bv = b[k] else { missing.append(k); continue }
+    let x = numbers(a[k]!), y = numbers(bv)
+    if x.count != y.count { return "\(k): \(x.count) numbers here, \(y.count) on the web" }
+    for (p, q) in zip(x, y) { let d = abs(p - q); if d > worst || d.isNaN { worst = d; at = k } }
+  }
+  return String(format: "max gap %.3g", worst) + (at.isEmpty ? "" : " (" + at + ")") + (missing.isEmpty ? "" : " missing on the web: " + missing.joined(separator: ","))
+}
+/// with the back on the GPU: what the shaders are given, saved and held to the web's
+func backCheck(_ stage: Stage, _ out: String, _ web: String?) -> String {
+  var s = ""
+  func save(_ o: [String: Any], _ file: String) {
+    if let d = try? JSONSerialization.data(withJSONObject: o, options: [.sortedKeys]) { try? d.write(to: URL(fileURLWithPath: file)) }
+  }
+  func load(_ file: String) -> [String: Any]? {
+    guard let d = FileManager.default.contents(atPath: file) else { return nil }
+    return (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
+  }
+  guard let b = stage.back, let mask = b.mask as? CairoCanvas else { return "  back: none" }
+  let bj = backJSON(b)
+  save(bj, out + "-back.json")
+  mask.writePNG(out + "-mask.png")
+  if let web = web {
+    if let wj = load(web + "-back.json") { s += "  back: " + gap(bj, wj) } else { s += "  back: (none on the web)" }
+    if let M = CairoCanvas(png: web + "-mask.png"), M.width == mask.width, M.height == mask.height {
+      let d = FrameDiff(mask.rgba(), M.rgba(), width: M.width, height: M.height)
+      let P = CairoCanvas(width: M.width * 3, height: M.height)
+      P.putImageData(d.picture, M.width * 3, M.height, 0, 0)
+      P.writePNG(out + "-mask-diff.png")
+      s += "  mask: " + d.summary
+    } else { s += "  mask: (no web mask of this size)" }
+  }
+  let wd = web.flatMap { load($0 + "-drape.json") }
+  if let c = stage.curtain {
+    let cj = curtainJSON(c)
+    save(cj, out + "-drape.json")
+    if web != nil { s += wd != nil ? "  drape: " + gap(cj, wd!) : "  drape: here, not on the web" }
+  } else if wd != nil { s += "  drape: on the web, not here" }
+  return s
 }
 
 switch args.first {

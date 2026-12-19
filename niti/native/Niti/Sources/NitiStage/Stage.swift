@@ -43,8 +43,15 @@ public final class Stage {
   public var hidden = false
   /// the programme covers the stage: it is not drawn (but a rewind still is)
   public var menuOpen = false
-  /// the back of the stage is drawn on the GPU (ui.js bg): the dust then shows in the spot's beam and before a lit door
+  /// the back of the stage and the house curtain are drawn on the GPU (ui.js bg): each frame leaves `back` and
+  /// `curtain` for the host to draw under and over the stage's canvas (without, the curtain is drawn on the canvas and
+  /// there is no back); the dust then shows in the spot's beam and before a lit door
   public var bg = false
+  /// pixels of the back per CSS px, fixed (as __nitiBackQ): nil lets the stage choose, and step down if frames are slow
+  public var fixedBackQ: Double? = nil
+  /// the window's safe area (CSS px): the stage is laid out inside it, so the name of the scene still hangs above the
+  /// batten under a phone's camera and the stage stays clear of the bar at its foot (0 and 0: as in a web page)
+  public var insetTop = 0.0, insetBottom = 0.0
   /// for comparisons: of the drawing functions render() calls, only these draw (nil: all)
   public var only: Set<String>? = nil
   public var onSound: (Cue) -> Void = { _ in }
@@ -100,6 +107,16 @@ public final class Stage {
   var drapeT = -1.0, drapeClose = false
   /// what the red drape is asked to do this frame (ui.js drape.want, drape.lit): how open it is, how lit
   var drapeWant: Double? = nil, drapeLit = 1.0
+  var drape = DrapeState()
+  /// the back of the stage for this frame, for the host to draw under the canvas (when bg)
+  public internal(set) var back: Back? = nil
+  /// the house curtain for this frame, for the host to draw over the canvas (when bg; nil when it is not on the stage)
+  public internal(set) var curtain: Curtain? = nil
+  /// how many frames the stage has drawn (none while the programme covers it): the host shows a new one when this changes
+  public internal(set) var drawn = 0
+  var shCv: Canvas? = nil                      // the shadows on the back, in a small picture (ui.js shCv)
+  var backQ = 0.0                              // pixels of the back per css pixel (0: as many as the screen has, up to two)
+  var paceAcc = 0.0, paceN = 0, paceSlow = 0, paceTry: (q: Double, avg: Double)? = nil, paceDone = false
   var linkT = -9.0, linkHold = 1.4
 
   // ---------- what the drawing keeps from frame to frame ----------
@@ -144,9 +161,9 @@ public final class Stage {
     let w = Int(M.round(cw * dpr)), h = Int(M.round(ch * dpr))
     if canvas.width != w || canvas.height != h { canvas = makeCanvas(w, h); ctx = canvas }
     // the bottom strip belongs to the hint text: the scene never reaches under it
-    let below = 64.0
-    sc = M.min(cw / W, (ch - below) / H)
-    baseOx = (cw - W * sc) / 2; baseOy = M.max(0, (ch - below - H * sc) / 2)
+    let below = 64.0 + insetBottom, top = insetTop
+    sc = M.min(cw / W, (ch - top - below) / H)
+    baseOx = (cw - W * sc) / 2; baseOy = top + M.max(0, (ch - top - below - H * sc) / 2)
     applyCam()
   }
   /// a point of the world on the screen (CSS points)
@@ -451,6 +468,7 @@ public final class Stage {
       if slowT <= 0 { timeScale = 1 }
     }
     clock += dtReal
+    watchPace(dtReal)
     if act != nil && !hidden { stepAct(dtReal) }
     switch state {
     case .act: break  // the stage holds still behind the curtain
@@ -506,6 +524,7 @@ public final class Stage {
   @inline(__always) func on(_ name: String) -> Bool { only?.contains(name) ?? true }
 
   func render(_ t: Double) {
+    drawn += 1
     ctx = canvas
     applyCam()
     if state == .rewind, let rw = rewind, let f = rw.frames[rw.k].pls {

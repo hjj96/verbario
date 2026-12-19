@@ -1,6 +1,6 @@
-// House.swift — the house around the play (ui.js: drawBackdrop's stage side, stepSpots, stepMotes, lightsUp,
-// wantDrape, doorVis). The back wall itself (its cloth, its light, the shadows on it) is the host's own layer under the
-// stage canvas; here is what the stage keeps of it: the follow-spots, the dust, the house lights and the doors' light.
+// House.swift — the house around the play (ui.js: drawBackdrop, stepSpots, stepMotes, lightsUp, wantDrape, doorVis,
+// drawDrape, drawFlies, eraseFoot, drawLightsUp). The back wall itself (its cloth, its light, the shadows on it) is
+// drawn by the host's GPU under the stage canvas from what Back.swift works out; the house curtain is in Drape.swift.
 
 import Foundation
 import NitiCore
@@ -39,14 +39,16 @@ extension Stage {
       s.a += ((on ? 1 : 0) - s.a) * (1 - M.exp(-dt * (on ? 3.5 : 1.8)))
     }
   }
-  /// the stage's part of ui.js drawBackdrop: the house steps on, and the stage canvas is cleared for the play (the back
-  /// wall is drawn under it by the host)
+  /// ui.js drawBackdrop: the house steps on, the back of the stage is worked out for the host's GPU (Back.swift), and
+  /// the stage canvas is cleared for the play. Without the GPU there is no back (ui.js then draws it in 2D on a canvas
+  /// of its own under the stage, which the web frames this is held to leave out)
   func drawBackdrop(_ t: Double) {
     let dt = clamp(t - atmoLast, 0, 0.05); atmoLast = t
     stepSpots(dt); stepMotes(dt)
     let wantH = state == .lost || state == .rewind ? 0.45 : 1.0, wantW = state == .won ? 1.0 : 0
     houseK += (wantH - houseK) * (1 - M.exp(-dt * 3))
     winK += (wantW - winK) * (1 - M.exp(-dt * (wantW != 0 ? 1.4 : 6)))
+    if bg { drawBackGL(t) } else { back = nil }
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cw * dpr, ch * dpr)
   }
   /// dust in the air: it is there everywhere, but only the light shows it

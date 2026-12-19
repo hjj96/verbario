@@ -1,8 +1,9 @@
 // swift-tools-version:5.9
 // The Last Thread, native. NitiCore: the engine, ported line by line from niti/src/core.js, with the levels.
 // NitiDraw: a canvas with the rules of a web canvas (Core Graphics on Apple). NitiStage: the stage of niti/src/ui.js,
-// ported line by line, drawn onto that canvas. On Linux, NitiCairo draws the same canvas with Cairo, so frames can be
-// held to the web build's (nitishot).
+// ported line by line, drawn onto that canvas. NitiMetal (Apple only): the back of the stage and the house curtain,
+// ui.js's WebGL shaders in Metal, under and over that canvas, held to the web's pictures in its tests. On Linux,
+// NitiCairo draws the same canvas with Cairo, so frames can be held to the web build's (nitishot).
 import PackageDescription
 
 var drawTestDeps: [Target.Dependency] = ["NitiCore", "NitiDraw"]
@@ -22,6 +23,18 @@ var targets: [Target] = [
               resources: [.copy("Resources/card-basic.json"), .copy("Resources/card-basic-web.png")]),
   .testTarget(name: "NitiStageTests", dependencies: stageTestDeps),
 ]
+var products: [Product] = [
+  .library(name: "NitiCore", targets: ["NitiCore"]),
+  .library(name: "NitiDraw", targets: ["NitiDraw"]),
+  .library(name: "NitiStage", targets: ["NitiStage"]),
+]
+#if !os(Linux)
+targets += [
+  .target(name: "NitiMetal", dependencies: ["NitiCore", "NitiDraw", "NitiStage"]),
+  .testTarget(name: "NitiMetalTests", dependencies: ["NitiCore", "NitiDraw", "NitiStage", "NitiMetal"], resources: [.copy("Resources")]),
+]
+products.append(.library(name: "NitiMetal", targets: ["NitiMetal"]))
+#endif
 #if os(Linux)
 targets += [
   .systemLibrary(name: "CCairo", pkgConfig: "cairo", providers: [.apt(["libcairo2-dev"])]),
@@ -33,10 +46,6 @@ targets += [
 let package = Package(
   name: "Niti",
   platforms: [.iOS(.v16), .macOS(.v13)],
-  products: [
-    .library(name: "NitiCore", targets: ["NitiCore"]),
-    .library(name: "NitiDraw", targets: ["NitiDraw"]),
-    .library(name: "NitiStage", targets: ["NitiStage"]),
-  ],
+  products: products,
   targets: targets
 )

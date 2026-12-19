@@ -1,28 +1,49 @@
-// StageView.swift — the stage on the screen: a view the size of the window whose layer shows the stage's canvas, a
-// frame of the play for each frame of the display (as requestAnimationFrame), and the fingers on it passed to the
-// stage as pointer events (each touch its own id; its moves with every point the touch went through since the last).
+// StageView.swift — the stage on the screen: a view the size of the window, a frame of the play for each frame of the
+// display (as requestAnimationFrame), and the fingers on it passed to the stage as pointer events (each touch its own
+// id; its moves with every point the touch went through since the last). Its layer is Metal's: the back of the stage
+// under the stage's canvas and the house curtain over it, as the web page stacks its canvases (NitiMetal). Without
+// Metal (or with -NitiFlat YES) the layer shows the canvas alone, and the stage draws its back and curtain on it.
 
+import Metal
 import NitiDraw
+import NitiMetal
 import NitiStage
 import QuartzCore
 import SwiftUI
 import UIKit
 
 final class StageCanvasView: UIView {
+  /// the GPU's part of the picture, made once for the app (its shaders compiled); nil without Metal
+  static let gpu: StageRenderer? = StageRenderer.make()
+  override class var layerClass: AnyClass { gpu != nil ? CAMetalLayer.self : CALayer.self }
+
   let game: Game
   private var link: CADisplayLink? = nil
   private var ids: [ObjectIdentifier: Int] = [:]
   private var nextId = 1
+  /// the stage's frame last shown
+  private var shown = -1
 
   init(game: Game) {
     self.game = game
     super.init(frame: .zero)
-    backgroundColor = .clear
-    isOpaque = false
     isMultipleTouchEnabled = true
     layer.contentsGravity = .resize
     layer.magnificationFilter = .linear
     layer.minificationFilter = .linear
+    if let r = StageCanvasView.gpu, let ml = layer as? CAMetalLayer {
+      ml.device = r.device
+      ml.pixelFormat = r.format
+      // the page's colours: blended as the browser blends its canvases, in sRGB as they are
+      ml.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+      ml.framebufferOnly = true
+      backgroundColor = .black
+      isOpaque = true
+      game.stage.bg = !game.demo.flat
+    } else {
+      backgroundColor = .clear
+      isOpaque = false
+    }
   }
   required init?(coder: NSCoder) { fatalError("not from a storyboard") }
 
@@ -43,22 +64,31 @@ final class StageCanvasView: UIView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    if let w = window { game.setSafe(w.safeAreaInsets) }
-    game.resize(bounds.size, traitCollection.displayScale)
+    let safe = window?.safeAreaInsets ?? safeAreaInsets
+    game.setSafe(safe)
+    game.resize(bounds.size, traitCollection.displayScale, safe)
   }
   override func safeAreaInsetsDidChange() {
     super.safeAreaInsetsDidChange()
-    if let w = window { game.setSafe(w.safeAreaInsets) }
+    setNeedsLayout()
   }
 
   @objc private func tick(_ l: CADisplayLink) {
     let t0 = CACurrentMediaTime(), ms = l.timestamp * 1000
     game.frame(ms)
-    if let c = game.stage.canvas as? CGCanvas, let img = c.image() {
-      CATransaction.begin()
-      CATransaction.setDisableActions(true)
-      layer.contents = img
-      CATransaction.commit()
+    let st = game.stage
+    // a new frame of the stage, if it drew one (not while the programme covers it), and never from the background,
+    // where the GPU is not the app's
+    if st.drawn != shown, UIApplication.shared.applicationState != .background, let c = st.canvas as? CGCanvas {
+      shown = st.drawn
+      if let r = StageCanvasView.gpu, let ml = layer as? CAMetalLayer {
+        r.draw(c, back: st.back, curtain: st.curtain, on: ml)
+      } else if let img = c.image() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.contents = img
+        CATransaction.commit()
+      }
     }
     game.demo.measured(CACurrentMediaTime() - t0, ms)
   }

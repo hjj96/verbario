@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		2B557598B5CD33C6F123F6C2 /* NitiMetal in Frameworks */ = {isa = PBXBuildFile; productRef = C59CA70DBA8F809CD6B8D470 /* NitiMetal */; };
 		2B9714AAA4474964310780B7 /* BodoniModa.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 92C095645E27B6F3AF8D8DAD /* BodoniModa.ttf */; };
 		2CBFCCB934C41A0363B06299 /* BodoniModa-Italic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 8D8B555C34F9EAA613CB08DC /* BodoniModa-Italic.ttf */; };
 		37186DBDF276E9316D5B17B0 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9432977C5FE4AE5803D3B00 /* App.swift */; };
@@ -58,6 +59,7 @@
 				FA08772EA81413AAC6783408 /* NitiCore in Frameworks */,
 				DFF223D6F81BDE3A51473F38 /* NitiDraw in Frameworks */,
 				7795C33380C65D90E60018AB /* NitiStage in Frameworks */,
+				2B557598B5CD33C6F123F6C2 /* NitiMetal in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -141,6 +143,7 @@
 				C3EFB1F809623AD0B8D6D286 /* NitiCore */,
 				334FEB191A99BF19798E36D4 /* NitiDraw */,
 				4B7CCA1F0C422CDBBE2A9649 /* NitiStage */,
+				C59CA70DBA8F809CD6B8D470 /* NitiMetal */,
 			);
 			productName = Niti;
 			productReference = BAF566490A6A665DAE10CDE6 /* Niti.app */;
@@ -423,6 +426,10 @@
 		C3EFB1F809623AD0B8D6D286 /* NitiCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = NitiCore;
+		};
+		C59CA70DBA8F809CD6B8D470 /* NitiMetal */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NitiMetal;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -5,7 +5,9 @@
 //   -NitiNoIntro YES  no intro, no curtain call, no lessons (the stage's noIntro)
 //   -NitiMenu YES     open the programme
 //   -NitiDemo cut     a finger cuts across the stage 1.5 s in (on the first level: the cut that frees her)
+//   -NitiDemo next    the next scene is called for 1.5 s in (from the last scene of an act: the curtain closes)
 //   -NitiStats YES    how long a frame takes, every 2 s, on stderr
+//   -NitiFlat YES     no back of the stage on the GPU: the stage draws its own (flat) light and curtain on its canvas
 
 import Foundation
 
@@ -16,6 +18,7 @@ final class Demo {
   let menu: Bool
   let act: String?
   let stats: Bool
+  let flat: Bool
   private var t0 = -1.0
   private var step = 0
   // the frames since the last line of stats: how many, how long they took in all, the longest
@@ -29,6 +32,7 @@ final class Demo {
     menu = d.bool(forKey: "NitiMenu")
     act = d.string(forKey: "NitiDemo")
     stats = d.bool(forKey: "NitiStats")
+    flat = d.bool(forKey: "NitiFlat")
   }
 
   /// before each frame of the play (its time in ms)
@@ -47,6 +51,8 @@ final class Demo {
       } else if step == 2 && t > 1.6 {
         s.pointerUp(9001); step = 3
       }
+    } else if act == "next" && step == 0 && t > 1.5 {
+      game.next(); step = 1
     }
   }
 

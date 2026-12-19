@@ -19,11 +19,17 @@
 //                                    would tell the native stage; without it nitishot takes it from WEBDIR/shots.json
 //   "lessons": true                  optional: once the level is open, the ghost finger of its lesson shows (the
 //                                    intro and the curtain call stay off: they begin at the opening, before this)
+//   "back": 1                        optional: the back of the stage and the house curtain on WebGL, the back drawn
+//                                    with this many pixels per CSS px (__nitiBackQ). Each shot then also leaves
+//                                    NNNN-back.png (the back), NNNN-mask.png (its map of shadows), NNNN-back.json
+//                                    (what its shader was given) and, while the curtain is on, NNNN-drape.png and
+//                                    NNNN-drape.json (its canvas, and its uniforms and meshes). With WebGL the dust
+//                                    shows in the spot's beam, and the curtain is not on the stage's canvas
 // }
 //
 // What is fixed: no intro, no curtain call, no lessons (__nitiNoIntro), the backdrop in 2D (__nitiNoGL; it is on its own
-// canvas under the stage and is not taken), no sound (no AudioContext, so it draws no dice), empty storage but the
-// level to open. Frame k comes at T0 + k · 1000/60 ms; the first frame sets the page's clock going.
+// canvas under the stage and is not taken) unless "back", no sound (no AudioContext, so it draws no dice), empty
+// storage but the level to open. Frame k comes at T0 + k · 1000/60 ms; the first frame sets the page's clock going.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 
@@ -35,10 +41,30 @@ const DRAWS = ['drawBar', 'drawPullHand', 'drawMoverTracks', 'drawDoor', 'drawPl
   'drawPalms', 'drawReach', 'drawMotes', 'drawTutorial', 'drawLesson', 'eraseFoot', 'drawDark', 'drawFx', 'drawTrails',
   'drawFlies', 'drawLightsUp', 'drawDrape', 'drawAct', 'drawCurtain'];
 
-function page(root, only) {
+// with "back": what the GPU is given is kept on the page for the tool to take (ui.js leaves it in its WebGL calls)
+const BACK_TAP = [
+  ['    g.drawArrays(g.TRIANGLES, 0, 3);\n  }',
+    '    window.__backU = { w: bw, h: bh, px: bw / cw, ox, oy, sc, cox: baseOx - cam.x * sc * 0.5, coy: baseOy - cam.y * sc * 0.5,\n' +
+    '      shK: [LK / lw, LK / lh], shT: [1 / lw, 1 / lh], t: reduced ? 0 : t, bar: BAR, topCss: BAR * sc + oy, view: [-ox / sc, -oy / sc, cw / sc, ch / sc],\n' +
+    '      mood: [m[0] / 255, m[1] / 255, m[2] / 255], doorCol: [1, 0.975, 0.94], spot: Array.from(sp), ns, door: Array.from(dr), doorB: Array.from(db), nd,\n' +
+    '      dark: Array.from(dk), nk, k: Array.from(K), maskW: lw, maskH: lh, mask: shCv.toDataURL("image/png") };\n' +
+    '    g.drawArrays(g.TRIANGLES, 0, 3);\n  }'],
+  ['    g.uniform1f(L.uLit, lit);\n',
+    '    g.uniform1f(L.uLit, lit);\n    window.__drapeU = { w: bw, h: bh, px: bw / cw, viewW: cw, viewH: ch, t: reduced ? 0 : clock, lit, halves: [] };\n'],
+  ['      const cnt = drapeMesh(h);\n',
+    '      const cnt = drapeMesh(h);\n      window.__drapeU.halves.push({ mir: side, seed: side ? 0.37 : 0.11, waves: h.ph[h.n - 1], verts: Array.from(dg.data.subarray(0, cnt * 6)) });\n'],
+];
+
+function page(root, only, back) {
   const t = fs.readFileSync(path.join(root, 'src/template.html'), 'utf8');
   const inl = (f) => fs.readFileSync(path.join(root, 'src', f), 'utf8').replace(/<\/script/gi, '<\\/script');
   let ui = inl('ui.js');
+  if (back) {
+    for (const [a, b] of BACK_TAP) {
+      if (ui.split(a).length !== 2) throw new Error('ui.js: cannot find ' + JSON.stringify(a));
+      ui = ui.replace(a, () => b);
+    }
+  }
   if (only) {
     for (const name of DRAWS) {
       if (only.includes(name)) continue;
@@ -56,14 +82,22 @@ async function shoot(plan, out) {
   const root = path.join(__dirname, '../..');
   fs.mkdirSync(out, { recursive: true });
   const file = path.join(out, 'page.html');
-  fs.writeFileSync(file, page(root, plan.only || null));
+  fs.writeFileSync(file, page(root, plan.only || null, !!plan.back));
   const browser = await chromium.launch();
   const errs = [];
   try {
     const pg = await browser.newPage({ viewport: { width: plan.w || 390, height: plan.h || 844 }, deviceScaleFactor: plan.dpr || 2 });
     pg.on('pageerror', (e) => errs.push(e.message));
     await pg.addInitScript((cfg) => {
-      window.__nitiNoIntro = true; window.__nitiNoGL = true;
+      window.__nitiNoIntro = true;
+      if (cfg.back) {
+        // the back's own pixels, and canvases that keep what WebGL drew until they are taken
+        window.__nitiBackQ = cfg.back;
+        const gc = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (type, opts) {
+          return gc.call(this, type, type === 'webgl' ? Object.assign({}, opts, { preserveDrawingBuffer: true }) : opts);
+        };
+      } else window.__nitiNoGL = true;
       // no sound: Sound.init finds no AudioContext and every sound returns before it draws a die
       window.AudioContext = undefined; window.webkitAudioContext = undefined;
       let a = cfg.seed >>> 0;
@@ -80,7 +114,7 @@ async function shoot(plan, out) {
       window.__frame = (ms) => { const fs = q.splice(0); for (const f of fs) f(ms); return fs.length; };
       localStorage.clear();
       localStorage.setItem('niti.last', JSON.stringify(cfg.level));
-    }, { seed: plan.seed == null ? 1 : plan.seed, level: plan.level || 0 });
+    }, { seed: plan.seed == null ? 1 : plan.seed, level: plan.level || 0, back: plan.back || 0 });
     await pg.goto('file://' + file);
     await pg.waitForFunction(() => window.__niti && window.__niti.world);
     if (plan.lessons) await pg.evaluate(() => { window.__nitiNoIntro = false; });
@@ -98,11 +132,28 @@ async function shoot(plan, out) {
           cv.dispatchEvent(new PointerEvent(type, { clientX: p.x, clientY: p.y, pointerId: a[3] || 1, bubbles: true, cancelable: true, isPrimary: true }));
         }, a);
       }
-      const n = await pg.evaluate((ms) => window.__frame(ms), T0 + k * FRAME);
+      const n = await pg.evaluate((ms) => { window.__backU = window.__drapeU = null; return window.__frame(ms); }, T0 + k * FRAME);
       if (n !== 1) throw new Error('frame ' + k + ': ' + n + ' callbacks waiting, not one');
       if (shots.has(k)) {
         const url = await pg.evaluate(() => document.getElementById('stage').toDataURL('image/png'));
-        fs.writeFileSync(path.join(out, String(k).padStart(4, '0') + '.png'), Buffer.from(url.split(',')[1], 'base64'));
+        const nm = path.join(out, String(k).padStart(4, '0'));
+        fs.writeFileSync(nm + '.png', Buffer.from(url.split(',')[1], 'base64'));
+        if (plan.back) {
+          const g = await pg.evaluate(() => {
+            const b = document.getElementById('back'), d = document.getElementById('drape');
+            return { back: window.__backU, drape: window.__drapeU, bp: b ? b.toDataURL('image/png') : null,
+              dp: window.__drapeU && d ? d.toDataURL('image/png') : null };
+          });
+          if (!g.back) throw new Error('frame ' + k + ': the back was not drawn on the GPU');
+          fs.writeFileSync(nm + '-back.png', Buffer.from(g.bp.split(',')[1], 'base64'));
+          fs.writeFileSync(nm + '-mask.png', Buffer.from(g.back.mask.split(',')[1], 'base64'));
+          delete g.back.mask;
+          fs.writeFileSync(nm + '-back.json', JSON.stringify(g.back));
+          if (g.drape) {
+            fs.writeFileSync(nm + '-drape.png', Buffer.from(g.dp.split(',')[1], 'base64'));
+            fs.writeFileSync(nm + '-drape.json', JSON.stringify(g.drape));
+          }
+        }
         log.push(await pg.evaluate((k) => {
           // res: the height of the result's words when they are up (CSS px); the native stage is told it by its host
           const el = document.getElementById('result');

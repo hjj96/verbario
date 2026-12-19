@@ -80,10 +80,13 @@ final class Game: ObservableObject {
   }
 
   // ---------- the screen ----------
-  /// the stage's view has its size (points) and its pixels per point; the first size starts the play (after the
-  /// layout: the play tells the page what to show at once)
-  func resize(_ size: CGSize, _ scale: CGFloat) {
+  /// the stage's view has its size (points), its pixels per point and the window's safe area; the first size starts
+  /// the play (after the layout: the play tells the page what to show at once). The stage is laid out inside the safe
+  /// area, as a web page is below a phone's bars: the name of the scene then hangs above the batten, not across it
+  func resize(_ size: CGSize, _ scale: CGFloat, _ safe: UIEdgeInsets) {
     guard size.width > 0 && size.height > 0 else { return }
+    stage.insetTop = Double(safe.top)
+    stage.insetBottom = Double(safe.bottom)
     stage.resize(width: Double(size.width), height: Double(size.height), devicePixelRatio: Double(scale))
     if !started {
       started = true
