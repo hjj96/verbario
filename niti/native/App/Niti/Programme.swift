@@ -538,7 +538,7 @@ struct NoticeView: View {
     case .rule:
       Rectangle().fill(Ink.line).frame(height: 1).padding(.vertical, 6)
     case .head(let s):
-      small(s, medium: true).foregroundColor(Ink.ink)
+      small(s, medium: true).foregroundColor(Ink.ink).padding(.top, 6)
     case .text(let s):
       small(s).foregroundColor(Ink.ink2)
     case .item(let m, let s):
