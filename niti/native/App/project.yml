@@ -1,5 +1,6 @@
-# The Last Thread for iOS: the app around the stage (NitiStage, from ../Niti). XcodeGen makes Niti.xcodeproj from this
-# file (`xcodegen generate` in this folder); the generated project is kept in the repository, so Xcode opens it as is.
+# The Last Thread for iOS: the app around the stage (NitiStage, from ../Niti) and its sounds (NitiSound). XcodeGen
+# makes Niti.xcodeproj from this file (`xcodegen generate` in this folder); the generated project is kept in the
+# repository, so Xcode opens it as is.
 #
 # Before the App Store: PRODUCT_BUNDLE_IDENTIFIER (a reverse domain of your own) and DEVELOPMENT_TEAM (your team's ID)
 # below, then generate the project again.
@@ -33,6 +34,8 @@ targets:
         product: NitiStage
       - package: Niti
         product: NitiMetal
+      - package: Niti
+        product: NitiSound
     info:
       path: Niti/Info.plist
       properties:

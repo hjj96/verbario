@@ -1,7 +1,8 @@
 # niti-native: tests the native app's package (niti/native/Niti) on a Mac with Apple silicon, where the app will run.
 # The engine's physics there must be the web build's to the last bit, as on Linux; the canvas (Core Graphics) must draw
 # the test card as Chromium does; the back of the stage and the curtain (Metal) must draw as the web's WebGL does
-# (their pictures are printed into the log, base64 between SHOT and END lines); the package must build for iOS. The
+# (their pictures are printed into the log, base64 between SHOT and END lines); the sounds (NitiSound) must be
+# Chromium's Web Audio's, held to prints of its renders; the package must build for iOS. The
 # results come back as annotations of the check run: the toolchain, the test summary, the comparisons and any errors.
 # The app (niti/native/App) is built for the simulator and for devices (unsigned), then played on an iPhone simulator:
 # its pictures are kept as an artifact and printed into the job's log (base64, between SHOT and END lines).
@@ -35,7 +36,8 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild build -scheme NitiMetal -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -quiet 2>&1 | tee ios.log
-          echo "::notice title=ios::NitiCore, NitiDraw, NitiStage and NitiMetal build for iOS"
+          xcodebuild build -scheme NitiSound -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -quiet 2>&1 | tee -a ios.log
+          echo "::notice title=ios::NitiCore, NitiDraw, NitiStage, NitiMetal and NitiSound build for iOS"
       - name: Results as annotations
         if: always()
         working-directory: niti/native/Niti
@@ -43,6 +45,7 @@ jobs:
           grep -E "Executed [0-9]+ tests" test.log | tail -1 | sed 's/^[[:space:]]*/::notice title=tests::/' || true
           grep -E "^card:" test.log | sed 's/^/::notice title=canvas::/' || true
           grep -E "^metal:" test.log | sed 's/^/::notice title=metal::/' || true
+          grep -E "^sound:" test.log | sed 's/^/::notice title=sound::/' || true
           grep -E "error:|failed|differs" test.log | head -40 | sed 's/^/::error::/' || true
           grep -E "error:" ios.log 2>/dev/null | head -20 | sed 's/^/::error title=ios::/' || true
 

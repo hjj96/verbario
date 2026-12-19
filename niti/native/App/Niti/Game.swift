@@ -64,6 +64,8 @@ final class Game: ObservableObject {
   private var playing = false
   private var diaryGone: DispatchWorkItem? = nil
   private let haptics = Haptics()
+  /// the sounds (NitiSound through AVAudioEngine)
+  private let out: SoundOut
 
   init() {
     demo = Demo()
@@ -79,8 +81,10 @@ final class Game: ObservableObject {
     stage.ghostOn = progress.ghost
     stage.reduced = UIAccessibility.isReduceMotionEnabled
     stage.noIntro = demo.noIntro
+    out = SoundOut(muted: progress.muted)
     stage.onUI = { [weak self] ui in self?.handle(ui) }
-    stage.onSound = { _ in }
+    stage.onSound = { [weak self] cue in self?.out.play(cue) }
+    bill.onSnip = { [weak self] ci, hz in self?.out.snip(ci, hz) }
   }
 
   // ---------- the screen ----------
@@ -127,7 +131,7 @@ final class Game: ObservableObject {
     stage.resultResized()
   }
   /// the app goes to the background or comes back
-  func setHidden(_ hidden: Bool) { stage.hidden = hidden }
+  func setHidden(_ hidden: Bool) { stage.hidden = hidden; out.setAwake(!hidden) }
 
   // ---------- the buttons ----------
   func restart() { stage.restart() }
@@ -154,7 +158,7 @@ final class Game: ObservableObject {
     stage.load(i)
   }
   func setGhost(_ on: Bool) { progress.ghost = on; stage.ghostOn = on }
-  func setMuted(_ on: Bool) { progress.muted = on }
+  func setMuted(_ on: Bool) { progress.muted = on; out.setMuted(on) }
   /// the programme's reset: what was won, seen, shown and learned is forgotten
   func resetProgress() {
     progress.reset()

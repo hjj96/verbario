@@ -10,6 +10,7 @@
 		2B557598B5CD33C6F123F6C2 /* NitiMetal in Frameworks */ = {isa = PBXBuildFile; productRef = C59CA70DBA8F809CD6B8D470 /* NitiMetal */; };
 		2B9714AAA4474964310780B7 /* BodoniModa.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 92C095645E27B6F3AF8D8DAD /* BodoniModa.ttf */; };
 		2CBFCCB934C41A0363B06299 /* BodoniModa-Italic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 8D8B555C34F9EAA613CB08DC /* BodoniModa-Italic.ttf */; };
+		2FD2B088CC654E5DF7FEAE2B /* NitiSound in Frameworks */ = {isa = PBXBuildFile; productRef = B6DC4AC8F42CEFD8DE647EA5 /* NitiSound */; };
 		37186DBDF276E9316D5B17B0 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9432977C5FE4AE5803D3B00 /* App.swift */; };
 		39B2E7A835EB258280E7923E /* Face.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25160176069DDD11B8237108 /* Face.swift */; };
 		3B4FAB207116FA0BB6B4A7C6 /* Programme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D927F15E4280C3971C8A8F1 /* Programme.swift */; };
@@ -28,6 +29,7 @@
 		E42FC77DDF44A06888321317 /* IBMPlexMono-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 0A82894A5977BCD252BBDF46 /* IBMPlexMono-Regular.ttf */; };
 		EA38E4C317CD42EDB1B65107 /* OFL-IBMPlexMono.txt in Resources */ = {isa = PBXBuildFile; fileRef = 8497EB1590C185EA485D9019 /* OFL-IBMPlexMono.txt */; };
 		FA08772EA81413AAC6783408 /* NitiCore in Frameworks */ = {isa = PBXBuildFile; productRef = C3EFB1F809623AD0B8D6D286 /* NitiCore */; };
+		FBDDC1D63051EA2F0CCDF085 /* SoundOut.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8637C6DBAED69A780121DC6A /* SoundOut.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -40,6 +42,7 @@
 		6ED347D6A2175FCC7C493CF6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		8497EB1590C185EA485D9019 /* OFL-IBMPlexMono.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OFL-IBMPlexMono.txt"; sourceTree = "<group>"; };
 		84D066E83F5DC5D371C739AB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		8637C6DBAED69A780121DC6A /* SoundOut.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundOut.swift; sourceTree = "<group>"; };
 		8D8B555C34F9EAA613CB08DC /* BodoniModa-Italic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "BodoniModa-Italic.ttf"; sourceTree = "<group>"; };
 		92C095645E27B6F3AF8D8DAD /* BodoniModa.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = BodoniModa.ttf; sourceTree = "<group>"; };
 		9D927F15E4280C3971C8A8F1 /* Programme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Programme.swift; sourceTree = "<group>"; };
@@ -62,6 +65,7 @@
 				DFF223D6F81BDE3A51473F38 /* NitiDraw in Frameworks */,
 				7795C33380C65D90E60018AB /* NitiStage in Frameworks */,
 				2B557598B5CD33C6F123F6C2 /* NitiMetal in Frameworks */,
+				2FD2B088CC654E5DF7FEAE2B /* NitiSound in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -120,6 +124,7 @@
 				DF9DFF5310B68652C933513E /* Overlay.swift */,
 				9D927F15E4280C3971C8A8F1 /* Programme.swift */,
 				2535414478CF9140AF5AF5B6 /* ProgrammeModel.swift */,
+				8637C6DBAED69A780121DC6A /* SoundOut.swift */,
 				FD07BBAF413942F977D47AB8 /* StageView.swift */,
 				3C0C0AAE610BA5966E45B68D /* Fonts */,
 			);
@@ -147,6 +152,7 @@
 				334FEB191A99BF19798E36D4 /* NitiDraw */,
 				4B7CCA1F0C422CDBBE2A9649 /* NitiStage */,
 				C59CA70DBA8F809CD6B8D470 /* NitiMetal */,
+				B6DC4AC8F42CEFD8DE647EA5 /* NitiSound */,
 			);
 			productName = Niti;
 			productReference = BAF566490A6A665DAE10CDE6 /* Niti.app */;
@@ -218,6 +224,7 @@
 				7FE3044DC99131F5743850D7 /* Overlay.swift in Sources */,
 				3B4FAB207116FA0BB6B4A7C6 /* Programme.swift in Sources */,
 				CA8D48C6A59452DBD8C26910 /* ProgrammeModel.swift in Sources */,
+				FBDDC1D63051EA2F0CCDF085 /* SoundOut.swift in Sources */,
 				748756B0792535A4774EFE38 /* StageView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -426,6 +433,10 @@
 		4B7CCA1F0C422CDBBE2A9649 /* NitiStage */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = NitiStage;
+		};
+		B6DC4AC8F42CEFD8DE647EA5 /* NitiSound */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NitiSound;
 		};
 		C3EFB1F809623AD0B8D6D286 /* NitiCore */ = {
 			isa = XCSwiftPackageProductDependency;
