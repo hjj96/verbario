@@ -98,6 +98,9 @@ jobs:
           APP=build/Build/Products/Release-iphonesimulator/Niti.app
           xcrun simctl install "$UDID" "$APP"
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          for f in licenses/V8.txt licenses/fdlibm.txt licenses/Chromium.txt OFL-BodoniModa.txt OFL-IBMPlexMono.txt; do
+            test -f "$APP/$f" || echo "::error title=licences::$f is not in the app, the acknowledgements need it"
+          done
           mkdir -p shots
           shot() {
             name=$1; wait=$2; shift 2
@@ -117,6 +120,8 @@ jobs:
           shot 9-flat 5 -NitiNoIntro YES -NitiLevel 74 -NitiFlat YES
           shot 10-act 4 -NitiFresh YES -NitiSeed YES -NitiLevel 13 -NitiMenu YES -NitiMenuPage 1 -NitiNotes YES
           shot 11-props 4 -NitiMenu YES -NitiMenuPage props
+          shot 12-notices 4 -NitiMenu YES -NitiMenuPage notices
+          shot 13-licences 4 -NitiMenu YES -NitiMenuPage notices -NitiUnfold YES
           xcrun simctl terminate "$UDID" "$BID" || true
           grep -h NitiStats shots/7-stats.log | tail -3 | sed 's/^/::notice title=frame time::/' || true
           for f in shots/*.png; do

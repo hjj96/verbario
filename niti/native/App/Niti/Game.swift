@@ -109,7 +109,13 @@ final class Game: ObservableObject {
     playing = true
     if demo.menu {
       openMenu()
-      if let pg = demo.menuPage { bill.show(pg == "props" ? .props : .act(max(0, min(CHAPTERS.count - 1, Int(pg) ?? 0)))) }
+      if let pg = demo.menuPage {
+        switch pg {
+        case "props": bill.show(.props)
+        case "notices": bill.show(.notices)
+        default: bill.show(.act(max(0, min(CHAPTERS.count - 1, Int(pg) ?? 0))))
+        }
+      }
     }
   }
   /// the window's safe area, from the stage's view (kept for the next turn of the run loop: it comes during a layout)

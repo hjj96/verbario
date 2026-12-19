@@ -2,7 +2,8 @@
 // buildLegend, showPage): a cover and the acts as ten doors, lit as far as each act is played, a red thread before a
 // door until its act is done; a door opens its act as a page of its own (its diary, its levels, the director's notes
 // at a tap, the acts on either side, a swipe turns to them); the cast and the props are a page too; the settings at
-// the foot. The pictures are drawn by the stage (ProgrammeModel), the type is the page's.
+// the foot, and under them the acknowledgements (a page of the app's alone: Notices.swift). The pictures are drawn by
+// the stage (ProgrammeModel), the type is the page's.
 
 import NitiCore
 import NitiStage
@@ -274,6 +275,7 @@ struct Programme: View {
     case .doors: doorsPage
     case .act(let ci): actPage(ci)
     case .props: propsPage
+    case .notices: noticesPage
     }
   }
 
@@ -313,6 +315,14 @@ struct Programme: View {
         LinkButton(title: resetWord) { reset() }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
+      // the small print at the foot: what the play has from others, as their licences ask
+      Button { bill.show(.notices) } label: {
+        Text("ACKNOWLEDGEMENTS").bill(10, 500, spacing: 0.38, lineHeight: 1.3, color: Ink.dim, pad: true)
+          .frame(maxWidth: .infinity, minHeight: 36)
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .padding(.top, -20)
     }
   }
 
@@ -446,6 +456,23 @@ struct Programme: View {
     .padding(.top, 40)
   }
 
+  // ---------- the acknowledgements ----------
+  /// what the play has from others, and their notices, each licence folded (Notices.swift)
+  private var noticesPage: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      ProgHeading(title: "Acknowledgements")
+      Text(THANKS).font(Face.bodoni(13)).lineSpacing(Face.leading(Face.ui(13), 1.55)).foregroundColor(Ink.ink2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      VStack(alignment: .leading, spacing: 30) {
+        ForEach(Notice.all.indices, id: \.self) { i in
+          NoticeView(notice: Notice.all[i], paras: Notice.paragraphs[i], open: game.demo.unfold)
+        }
+      }
+      .padding(.top, 18)
+    }
+    .padding(.top, 40)
+  }
+
   /// reset asks twice: a second tap within three seconds forgets what was won
   private func reset() {
     if let t = resetArmed, Date().timeIntervalSince(t) < 3 {
@@ -463,6 +490,76 @@ struct Programme: View {
     }
   }
 }
+
+/// a notice of the acknowledgements: its name, what the play has from it, whose the work is, and at a tap the whole
+/// notice (the lines of whose the work is are in it too)
+struct NoticeView: View {
+  let notice: Notice
+  let paras: [NoticePara]
+  @State private var open: Bool
+
+  init(notice: Notice, paras: [NoticePara], open: Bool) {
+    self.notice = notice
+    self.paras = paras
+    _open = State(initialValue: open)
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Button { open.toggle() } label: {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+          Text(notice.name.uppercased()).font(Face.mono(10, medium: true)).tracking(1.4).foregroundColor(Ink.ink)
+          Spacer(minLength: 0)
+          Text(open ? "LICENCE −" : "LICENCE +").font(Face.mono(10, medium: true)).tracking(1.4)
+            .foregroundColor(Ink.dim)
+        }
+        .frame(minHeight: 30)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(notice.name + ", its licence")
+      .accessibilityValue(open ? "shown" : "folded")
+      Text(notice.use).font(Face.bodoni(13, italic: true)).foregroundColor(Ink.warm)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      VStack(alignment: .leading, spacing: 10) {
+        ForEach(Array(shown.enumerated()), id: \.offset) { _, p in para(p) }
+      }
+      .padding(.top, 6)
+    }
+  }
+
+  /// folded, the lines of whose the work is; open, all of it
+  private var shown: [NoticePara] { open ? paras : paras.filter(\.isCopyright) }
+
+  private static let leading = Face.leading(Face.monoUI(10), 1.6)
+
+  @ViewBuilder private func para(_ p: NoticePara) -> some View {
+    switch p {
+    case .rule:
+      Rectangle().fill(Ink.line).frame(height: 1).padding(.vertical, 6)
+    case .head(let s):
+      small(s, medium: true).foregroundColor(Ink.ink)
+    case .text(let s):
+      small(s).foregroundColor(Ink.ink2)
+    case .item(let m, let s):
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Text(m).font(Face.mono(10)).frame(width: 20, alignment: .trailing)
+        small(s)
+      }
+      .foregroundColor(Ink.ink2)
+    }
+  }
+
+  private func small(_ s: String, medium: Bool = false) -> some View {
+    Text(s).font(Face.mono(10, medium: medium)).lineSpacing(NoticeView.leading)
+      .fixedSize(horizontal: false, vertical: true)
+      .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+/// the opening of the acknowledgements
+private let THANKS = "The play is set in two typefaces and stands on the work of others: the sums of its stage are "
+  + "V8’s, its sounds are Chromium’s. Their notices follow, as their licences ask."
 
 /// the rule of the props page: what the colours and the shapes say
 private let RULE: Text = Text("Red").font(Face.bodoni(13, 500)).foregroundColor(Ink.ink) + Text(" — cut it. ")

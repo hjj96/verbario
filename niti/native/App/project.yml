@@ -25,6 +25,10 @@ targets:
     platform: iOS
     sources:
       - path: Niti
+      # the licences of the code ported into the app (V8's sums, fdlibm, Chromium's Web Audio), a folder of the app's,
+      # for the acknowledgements in the programme (Notices.swift)
+      - path: ../licenses
+        type: folder
     dependencies:
       - package: Niti
         product: NitiCore

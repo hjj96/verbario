@@ -4,8 +4,9 @@
 //   -NitiFresh YES    forget the progress first
 //   -NitiNoIntro YES  no intro, no curtain call, no lessons (the stage's noIntro)
 //   -NitiMenu YES     open the programme
-//   -NitiMenuPage P   and turn to a page of it: an act (from 0) or "props"
+//   -NitiMenuPage P   and turn to a page of it: an act (from 0), "props" or "notices" (the acknowledgements)
 //   -NitiNotes YES    the director's notes on
+//   -NitiUnfold YES   the licences of the acknowledgements open
 //   -NitiSeed YES     a progress to show (act one done since the programme was last looked at, two partly played
 //                     since, three done and seen, four and five partly played)
 //   -NitiDemo cut     a finger cuts across the stage 1.5 s in (on the first level: the cut that frees her)
@@ -24,6 +25,7 @@ final class Demo {
   let menu: Bool
   let menuPage: String?
   let notes: Bool
+  let unfold: Bool
   let seed: Bool
   let act: String?
   let stats: Bool
@@ -41,6 +43,7 @@ final class Demo {
     menu = d.bool(forKey: "NitiMenu")
     menuPage = d.string(forKey: "NitiMenuPage")
     notes = d.bool(forKey: "NitiNotes")
+    unfold = d.bool(forKey: "NitiUnfold")
     seed = d.bool(forKey: "NitiSeed")
     act = d.string(forKey: "NitiDemo")
     stats = d.bool(forKey: "NitiStats")

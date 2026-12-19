@@ -54,6 +54,11 @@ enum Face {
   static func mono(_ size: CGFloat, medium: Bool = false) -> Font {
     .custom(medium ? "IBMPlexMono-Medium" : "IBMPlexMono-Regular", fixedSize: size)
   }
+  /// IBM Plex Mono as UIKit has it (for its line height)
+  static func monoUI(_ size: CGFloat, medium: Bool = false) -> UIFont {
+    UIFont(name: medium ? "IBMPlexMono-Medium" : "IBMPlexMono-Regular", size: size)
+      ?? .monospacedSystemFont(ofSize: size, weight: medium ? .medium : .regular)
+  }
   /// the CSS `ch` of a face: the width of its "0"
   static func ch(_ f: UIFont) -> CGFloat {
     ("0" as NSString).size(withAttributes: [.font: f]).width

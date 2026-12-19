@@ -10,7 +10,8 @@ import SwiftUI
 import UIKit
 
 final class ProgrammeModel: ObservableObject {
-  enum Page: Equatable { case doors, act(Int), props }
+  /// the doors, an act, the cast and the props, the acknowledgements (a page the web's programme has not)
+  enum Page: Equatable { case doors, act(Int), props, notices }
   /// how a page comes in: an act from the right or the left, the doors back, anything else from below
   enum Turn { case none, inward, back, next, prev }
 

@@ -21,6 +21,8 @@
 		748756B0792535A4774EFE38 /* StageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD07BBAF413942F977D47AB8 /* StageView.swift */; };
 		7795C33380C65D90E60018AB /* NitiStage in Frameworks */ = {isa = PBXBuildFile; productRef = 4B7CCA1F0C422CDBBE2A9649 /* NitiStage */; };
 		7FE3044DC99131F5743850D7 /* Overlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF9DFF5310B68652C933513E /* Overlay.swift */; };
+		A5BA16454D7F2D00E67C7DA4 /* Notices.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11FBE754F58C86096381206 /* Notices.swift */; };
+		B9151E08EA1377C25152E5F9 /* licenses in Resources */ = {isa = PBXBuildFile; fileRef = 9FE89C57A70256AE2DA8C862 /* licenses */; };
 		C9A0FA326824F935FB8580BF /* IBMPlexMono-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = B1E0B28A6D5CD3D5CBEC8635 /* IBMPlexMono-Medium.ttf */; };
 		CA8D48C6A59452DBD8C26910 /* ProgrammeModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2535414478CF9140AF5AF5B6 /* ProgrammeModel.swift */; };
 		D6A8C9187FE9EE013DB154F1 /* OFL-BodoniModa.txt in Resources */ = {isa = PBXBuildFile; fileRef = ACB458088582D49AF3212E93 /* OFL-BodoniModa.txt */; };
@@ -46,12 +48,14 @@
 		8D8B555C34F9EAA613CB08DC /* BodoniModa-Italic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "BodoniModa-Italic.ttf"; sourceTree = "<group>"; };
 		92C095645E27B6F3AF8D8DAD /* BodoniModa.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = BodoniModa.ttf; sourceTree = "<group>"; };
 		9D927F15E4280C3971C8A8F1 /* Programme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Programme.swift; sourceTree = "<group>"; };
+		9FE89C57A70256AE2DA8C862 /* licenses */ = {isa = PBXFileReference; lastKnownFileType = folder; name = licenses; path = ../licenses; sourceTree = SOURCE_ROOT; };
 		ACB458088582D49AF3212E93 /* OFL-BodoniModa.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OFL-BodoniModa.txt"; sourceTree = "<group>"; };
 		B1E0B28A6D5CD3D5CBEC8635 /* IBMPlexMono-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "IBMPlexMono-Medium.ttf"; sourceTree = "<group>"; };
 		B9432977C5FE4AE5803D3B00 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		BAF566490A6A665DAE10CDE6 /* Niti.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Niti.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C29E37153875CA247CEBD15D /* Icons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Icons.swift; sourceTree = "<group>"; };
 		DF9DFF5310B68652C933513E /* Overlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Overlay.swift; sourceTree = "<group>"; };
+		F11FBE754F58C86096381206 /* Notices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notices.swift; sourceTree = "<group>"; };
 		F7D631CB2411FB7B52F265FC /* Demo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Demo.swift; sourceTree = "<group>"; };
 		FD07BBAF413942F977D47AB8 /* StageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -96,10 +100,20 @@
 		4B513A2FB0A326F905BD5672 = {
 			isa = PBXGroup;
 			children = (
+				5E4137F88F4770CC6DCC8C51 /* native */,
 				B840C1BD9E6F2097F28AD1CF /* Niti */,
 				2B1A34CAF45C8E46403F8CF7 /* Packages */,
 				723BFDCE4471DA34C3066DBD /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		5E4137F88F4770CC6DCC8C51 /* native */ = {
+			isa = PBXGroup;
+			children = (
+				9FE89C57A70256AE2DA8C862 /* licenses */,
+			);
+			name = native;
+			path = ..;
 			sourceTree = "<group>";
 		};
 		723BFDCE4471DA34C3066DBD /* Products */ = {
@@ -121,6 +135,7 @@
 				44CCDDE28C493C61F354282F /* Haptics.swift */,
 				C29E37153875CA247CEBD15D /* Icons.swift */,
 				6ED347D6A2175FCC7C493CF6 /* Info.plist */,
+				F11FBE754F58C86096381206 /* Notices.swift */,
 				DF9DFF5310B68652C933513E /* Overlay.swift */,
 				9D927F15E4280C3971C8A8F1 /* Programme.swift */,
 				2535414478CF9140AF5AF5B6 /* ProgrammeModel.swift */,
@@ -205,6 +220,7 @@
 				E42FC77DDF44A06888321317 /* IBMPlexMono-Regular.ttf in Resources */,
 				D6A8C9187FE9EE013DB154F1 /* OFL-BodoniModa.txt in Resources */,
 				EA38E4C317CD42EDB1B65107 /* OFL-IBMPlexMono.txt in Resources */,
+				B9151E08EA1377C25152E5F9 /* licenses in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -221,6 +237,7 @@
 				613BAFDB6F7B0D2095ADA4B0 /* Game.swift in Sources */,
 				E34C3C0AF132F2FA8705A98D /* Haptics.swift in Sources */,
 				4A0FD6CF75A8BA8F58345274 /* Icons.swift in Sources */,
+				A5BA16454D7F2D00E67C7DA4 /* Notices.swift in Sources */,
 				7FE3044DC99131F5743850D7 /* Overlay.swift in Sources */,
 				3B4FAB207116FA0BB6B4A7C6 /* Programme.swift in Sources */,
 				CA8D48C6A59452DBD8C26910 /* ProgrammeModel.swift in Sources */,
