@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		1D8A34DE86BBD3C10F5B464B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = E08CAEBA7E626127C0E0BBEF /* PrivacyInfo.xcprivacy */; };
 		2B557598B5CD33C6F123F6C2 /* NitiMetal in Frameworks */ = {isa = PBXBuildFile; productRef = C59CA70DBA8F809CD6B8D470 /* NitiMetal */; };
 		2B9714AAA4474964310780B7 /* BodoniModa.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 92C095645E27B6F3AF8D8DAD /* BodoniModa.ttf */; };
 		2CBFCCB934C41A0363B06299 /* BodoniModa-Italic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 8D8B555C34F9EAA613CB08DC /* BodoniModa-Italic.ttf */; };
@@ -55,6 +56,7 @@
 		BAF566490A6A665DAE10CDE6 /* Niti.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Niti.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C29E37153875CA247CEBD15D /* Icons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Icons.swift; sourceTree = "<group>"; };
 		DF9DFF5310B68652C933513E /* Overlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Overlay.swift; sourceTree = "<group>"; };
+		E08CAEBA7E626127C0E0BBEF /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		F11FBE754F58C86096381206 /* Notices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notices.swift; sourceTree = "<group>"; };
 		F7D631CB2411FB7B52F265FC /* Demo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Demo.swift; sourceTree = "<group>"; };
 		FD07BBAF413942F977D47AB8 /* StageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageView.swift; sourceTree = "<group>"; };
@@ -137,6 +139,7 @@
 				6ED347D6A2175FCC7C493CF6 /* Info.plist */,
 				F11FBE754F58C86096381206 /* Notices.swift */,
 				DF9DFF5310B68652C933513E /* Overlay.swift */,
+				E08CAEBA7E626127C0E0BBEF /* PrivacyInfo.xcprivacy */,
 				9D927F15E4280C3971C8A8F1 /* Programme.swift */,
 				2535414478CF9140AF5AF5B6 /* ProgrammeModel.swift */,
 				8637C6DBAED69A780121DC6A /* SoundOut.swift */,
@@ -220,6 +223,7 @@
 				E42FC77DDF44A06888321317 /* IBMPlexMono-Regular.ttf in Resources */,
 				D6A8C9187FE9EE013DB154F1 /* OFL-BodoniModa.txt in Resources */,
 				EA38E4C317CD42EDB1B65107 /* OFL-IBMPlexMono.txt in Resources */,
+				1D8A34DE86BBD3C10F5B464B /* PrivacyInfo.xcprivacy in Resources */,
 				B9151E08EA1377C25152E5F9 /* licenses in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

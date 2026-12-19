@@ -331,5 +331,21 @@ WebGL. Сцена укладывается внутрь безопасной з�
   `-NitiDemo next` (следующая сцена через полторы секунды, с выходом занавеса даже при `-NitiNoIntro`: с последней сцены
   акта занавес закрывается и открывается снова), `-NitiFlat YES`
   (свет и занавес без GPU), `-NitiStats YES` (время кадра в stderr раз в две секунды).
+- `PrivacyInfo.xcprivacy` — манифест приватности для App Store: приложение ни за кем не следит и ничего не собирает; из
+  API, для которых Apple спрашивает причину, оно берёт `UserDefaults` (свой прогресс и настройки, причина CA92.1) и
+  `CACurrentMediaTime` (время кадра, 35F9.1). CI проверяет, что манифест и лицензии лежат в собранном приложении.
 - Иконка — кукла на красной нити с первого уровня (кадр сцены на Swift). Идентификатор `org.example.lastthread` и
   команда разработчика — заглушки: перед App Store их нужно поменять в `project.yml` и собрать проект заново.
+
+### Перед App Store
+
+Код приложения к выпуску готов; остальное делается от имени владельца:
+
+1. Аккаунт Apple Developer (99 долларов в год) и Mac с Xcode.
+2. Свой идентификатор приложения (`PRODUCT_BUNDLE_IDENTIFIER`, обратный домен, например `com.имя.lastthread`) и
+   команда (`DEVELOPMENT_TEAM`) в `project.yml`, затем `xcodegen generate` в `native/App`.
+3. Запись в App Store Connect: имя (на экране телефона сейчас «Last Thread»), категория (Games, Puzzle), анкета
+   возрастного рейтинга, в разделе приватности — «Data Not Collected», как в `PrivacyInfo.xcprivacy`; снимки экрана
+   для самого большого iPhone, а если iPad остаётся в `TARGETED_DEVICE_FAMILY`, то и для iPad.
+4. В Xcode: Product › Archive, затем Distribute App › App Store Connect; сначала TestFlight — проверить на своём
+   телефоне, потом отправить на проверку Apple.
