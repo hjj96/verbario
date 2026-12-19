@@ -9,6 +9,8 @@
 // frame 10: the curtain closes and opens again). The stage plays the same plan here and Metal draws its curtain. At
 // frame 40 the back is also checked as the app has it, from the stage's own numbers and map (Core Graphics draws it).
 // Each picture is printed into the log as a PNG in base64 (between SHOT and END lines), with a line `metal: …`.
+// The limits sit several times above what a Mac in CI gives: a mean gap of 0.01–0.02 (of 255) for the back, with no
+// pixel off by more than 13; 0.05 and 0.28 for the curtain, its folds' edges off by more than 32 in 0.05% of pixels.
 
 #if canImport(Metal)
 import Foundation
@@ -90,6 +92,7 @@ final class MetalTests: XCTestCase {
     print("SHOT metal-" + name)
     print(data.base64EncodedString(options: [.lineLength76Characters, .endLineWithLineFeed]))
     print("END metal-" + name)
+    fflush(stdout)  // or XCTest's own lines land in the middle of the picture
   }
 
   /// the plan the web's curtain was taken with (frameshot.js: level 12 at 390×844, one pixel per point, seed 3, the
@@ -116,7 +119,7 @@ final class MetalTests: XCTestCase {
     let r = try renderer()
     for name in ["back-crowd", "back-door", "back-dark"] {
       let b = try back(name)
-      compare(name, r.picture(back: b), try picture(name + ".png"), mean: 2.5, over32: 0.01)
+      compare(name, r.picture(back: b), try picture(name + ".png"), mean: 0.2, over32: 0.001)
     }
   }
 
@@ -125,10 +128,10 @@ final class MetalTests: XCTestCase {
     try playCurtainPlan([40, 200]) { k, stage in
       let name = String(format: "curtain-%04d", k)
       guard let c = stage.curtain else { XCTFail(name + ": the stage has no curtain on at frame \(k)"); return }
-      compare(name, r.picture(curtain: c, over: 128.0 / 255), try picture(name + ".png"), mean: 2.5, over32: 0.01)
+      compare(name, r.picture(curtain: c, over: 128.0 / 255), try picture(name + ".png"), mean: 1, over32: 0.003)
       if k == 40 {
         guard let b = stage.back else { XCTFail("the stage has no back at frame 40"); return }
-        compare("back-app-0040", r.picture(back: b), try picture("back-crowd.png"), mean: 2.5, over32: 0.01)
+        compare("back-app-0040", r.picture(back: b), try picture("back-crowd.png"), mean: 0.2, over32: 0.001)
       }
     }
   }

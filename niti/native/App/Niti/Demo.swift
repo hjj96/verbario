@@ -5,7 +5,8 @@
 //   -NitiNoIntro YES  no intro, no curtain call, no lessons (the stage's noIntro)
 //   -NitiMenu YES     open the programme
 //   -NitiDemo cut     a finger cuts across the stage 1.5 s in (on the first level: the cut that frees her)
-//   -NitiDemo next    the next scene is called for 1.5 s in (from the last scene of an act: the curtain closes)
+//   -NitiDemo next    the next scene is called 1.5 s in, the curtain call on even with -NitiNoIntro (from the last
+//                     scene of an act: the curtain closes and opens again)
 //   -NitiStats YES    how long a frame takes, every 2 s, on stderr
 //   -NitiFlat YES     no back of the stage on the GPU: the stage draws its own (flat) light and curtain on its canvas
 
@@ -52,6 +53,7 @@ final class Demo {
         s.pointerUp(9001); step = 3
       }
     } else if act == "next" && step == 0 && t > 1.5 {
+      game.stage.noIntro = false
       game.next(); step = 1
     }
   }
