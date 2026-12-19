@@ -277,7 +277,7 @@ WebGL. Сцена укладывается внутрь безопасной з�
 реплики сцены (`play`). Это перенос кода Chromium, его лицензии BSD — в `native/licenses/Chromium.txt`.
 
 - Сверка: `node native/tools/soundshot.js PLAN.json OUT.f32` играет план (реплики по кадрам, кратным 128) через `Sound`
-  из `ui.js` в `OfflineAudioContext` Chromium, `nitisound PLAN.json OUT.f32` (в `native/Niti`) — тот же план на Swift.
+  из `ui.js` в `OfflineAudioContext` Chromium, `nitiaudio PLAN.json OUT.f32` (в `native/Niti`) — тот же план на Swift.
   Расхождение всего рендера — от 121,7 до 163 dB ниже сигнала (на слух неотличимо). Остаток — округления: Chromium
   строит таблицы волн и эхо своим float-FFT (PFFFT), здесь они точнее; у пилы и треугольника это даёт около −122 dB, у
   эха — около −125 dB. Сам Chromium от прогона к прогону тоже расходится с собой — около −146 dB.

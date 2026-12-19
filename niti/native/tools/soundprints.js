@@ -1,13 +1,13 @@
 // soundprints.js — every sound of ui.js as Chromium renders it, printed small for NitiSoundTests to hold NitiSound to:
 // a plan of cues for each sound (as soundshot.js plays them), and of Chromium's render its loudness block by block (the
 // energy of each 1024 frames, each channel) and three short stretches of its samples (128 frames, each channel: where
-// it is loudest, its last audible block, and just after its last cue). With nitisound built (swift build), each plan
+// it is loudest, its last audible block, and just after its last cue). With nitiaudio built (swift build), each plan
 // is rendered by NitiSound too: how near it comes is printed, and a hash of its frames is kept, for the Mac to say
 // whether it renders the same to the last bit as Linux did.
 // Chromium is not quite the same from run to run (its renders differ by about -146 dB), nor is it NitiSound's equal
 // to the last bit (the tables of its waves and the echo of the hall are summed by an FFT of its own: about -122 dB at
 // worst), so the test holds NitiSound to the prints within a margin, not exactly.
-// usage: node native/tools/soundprints.js [path/to/nitisound]
+// usage: node native/tools/soundprints.js [path/to/nitiaudio]
 //   writes native/Niti/Tests/NitiSoundTests/Resources/web-sounds.json
 const { chromium } = require('playwright');
 const { execFileSync } = require('child_process');
@@ -113,7 +113,7 @@ function fnv(f) {
 }
 
 async function main() {
-  const swift = process.argv[2] || ['release', 'debug'].map((c) => path.join(root, 'native', 'Niti', '.build', c, 'nitisound')).find((p) => fs.existsSync(p));
+  const swift = process.argv[2] || ['release', 'debug'].map((c) => path.join(root, 'native', 'Niti', '.build', c, 'nitiaudio')).find((p) => fs.existsSync(p));
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'soundprints-'));
   const browser = await chromium.launch();
   const out = { about: 'the sounds of ui.js as Chromium renders them (native/tools/soundprints.js): per sound, its plan; ' +
@@ -155,6 +155,6 @@ async function main() {
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(out, null, 0).replace(/\{"name"/g, '\n{"name"') + '\n');
   console.log(`soundprints: ${out.sounds.length} sounds -> ${path.relative(root, OUT)} (${fs.statSync(OUT).size} bytes, ${out.chromium})` +
-              (swift ? '' : '; nitisound not built: no hashes'));
+              (swift ? '' : '; nitiaudio not built: no hashes'));
 }
 main().catch((e) => { console.error(e); process.exit(1); });

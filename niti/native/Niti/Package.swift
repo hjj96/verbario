@@ -4,7 +4,7 @@
 // ported line by line, drawn onto that canvas. NitiMetal (Apple only): the back of the stage and the house curtain,
 // ui.js's WebGL shaders in Metal, under and over that canvas, held to the web's pictures in its tests. On Linux,
 // NitiCairo draws the same canvas with Cairo, so frames can be held to the web build's (nitishot). NitiSound: the sounds
-// of ui.js on a small Web Audio of its own, rendered as Chromium renders them (nitisound plays a plan of cues into a
+// of ui.js on a small Web Audio of its own, rendered as Chromium renders them (nitiaudio plays a plan of cues into a
 // file, to be held to the web's).
 import PackageDescription
 
@@ -21,7 +21,7 @@ var targets: [Target] = [
   .target(name: "NitiStage", dependencies: ["NitiCore", "NitiDraw"]),
   .target(name: "NitiSound", dependencies: ["NitiCore"]),
   .executableTarget(name: "nititrace", dependencies: ["NitiCore"]),
-  .executableTarget(name: "nitisound", dependencies: ["NitiCore", "NitiSound"]),
+  .executableTarget(name: "nitiaudio", dependencies: ["NitiCore", "NitiSound"]),
   .testTarget(name: "NitiCoreTests", dependencies: ["NitiCore"], resources: [.copy("Resources/web-traces.txt")]),
   .testTarget(name: "NitiDrawTests", dependencies: drawTestDeps,
               resources: [.copy("Resources/card-basic.json"), .copy("Resources/card-basic-web.png")]),

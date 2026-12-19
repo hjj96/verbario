@@ -137,4 +137,6 @@ jobs:
         if: always()
         run: |
           grep -E "error:" app.log 2>/dev/null | sort -u | head -30 | sed 's/^/::error title=app::/' || true
+          grep -A4 "Could not resolve package" app.log 2>/dev/null | grep -v -e "Could not resolve" -e '^--$' | head -4 \
+            | sed 's/^[[:space:]]*/::error title=packages::/' || true
           grep -E "error:" device.log 2>/dev/null | sort -u | head -10 | sed 's/^/::error title=device::/' || true

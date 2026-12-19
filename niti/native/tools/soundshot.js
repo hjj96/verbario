@@ -8,7 +8,7 @@
 //           "cues": [ { "frame": 0, "name": "pluckHz", "args": [440, 200], "notes": [] }, ... ] }
 //         frames (and each cue's) are whole quanta, multiples of 128: where an offline context can stop;
 //         "dry": true leaves the echo of the hall out (ui.js plays on without it when a convolver cannot be made)
-//   OUT: the left channel then the right, float32, little-endian (the same as nitisound writes)
+//   OUT: the left channel then the right, float32, little-endian (the same as nitiaudio writes)
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');

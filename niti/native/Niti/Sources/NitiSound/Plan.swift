@@ -1,6 +1,6 @@
 // Plan.swift — a plan of cues, played as native/tools/soundshot.js plays it into Chromium: the hall made with the plan's
 // dice (mulberry32 from its seed, as Math.random is there), each cue played at its frame (a whole quantum: where an
-// offline context can stop), the frames rendered as the left channel then the right. nitisound and the tests play
+// offline context can stop), the frames rendered as the left channel then the right. nitiaudio and the tests play
 // plans; the game plays its cues live.
 
 import Foundation
