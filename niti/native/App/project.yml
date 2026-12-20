@@ -2,11 +2,11 @@
 # makes Niti.xcodeproj from this file (`xcodegen generate` in this folder); the generated project is kept in the
 # repository, so Xcode opens it as is.
 #
-# Before the App Store: PRODUCT_BUNDLE_IDENTIFIER (a reverse domain of your own) and DEVELOPMENT_TEAM (your team's ID)
-# below, then generate the project again.
+# Before the App Store: DEVELOPMENT_TEAM (your team's ID, from developer.apple.com > Membership) below, then generate the
+# project again. The bundle ID is the app's own for good once the first build is uploaded: change it before, if at all.
 name: Niti
 options:
-  bundleIdPrefix: org.example
+  bundleIdPrefix: io.github.hjj96
   deploymentTarget:
     iOS: "16.0"
   developmentLanguage: en
@@ -14,7 +14,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1"
+    MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
 packages:
   Niti:
@@ -64,7 +64,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: org.example.lastthread
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.hjj96.lastthread
         PRODUCT_NAME: Niti
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

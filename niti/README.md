@@ -356,17 +356,25 @@ WebGL. Сцена укладывается внутрь безопасной з�
 - `PrivacyInfo.xcprivacy` — манифест приватности для App Store: приложение ни за кем не следит и ничего не собирает; из
   API, для которых Apple спрашивает причину, оно берёт `UserDefaults` (свой прогресс и настройки, причина CA92.1) и
   `CACurrentMediaTime` (время кадра, 35F9.1). CI проверяет, что манифест и лицензии лежат в собранном приложении.
-- Иконка — кукла на красной нити с первого уровня (кадр сцены на Swift). Идентификатор `org.example.lastthread` и
-  команда разработчика — заглушки: перед App Store их нужно поменять в `project.yml` и собрать проект заново.
+- Иконка (`Assets.xcassets/AppIcon.appiconset/icon-1024.png`, одна на все размеры) — кукла первого уровня висит на
+  одной красной нити в пятне прожектора на бархате. Её рисует сама игра: `node native/tools/iconshot.js OUT.png --sheet
+  SHEET.png` берёт позу из движка (уровень 1, шаг 300), бархат — шейдером задника (`BACK_FS`), куклу и её тень —
+  художниками сцены (`drawBody`, `shadowBody`). Своё у иконки только кадрирование: кукла ближе, пятно меньше и целиком
+  внутри квадрата, нить толще (3.2 вместо 1.5), чтобы читалась на экране телефона. PNG без альфа-канала, как требует
+  App Store; `--sheet` показывает иконку под маской iOS во всех размерах. CI проверяет, что иконка попала в приложение,
+  и кладёт её в снимки (`0-icon`).
+- Имя под иконкой — «Last Thread», идентификатор — `io.github.hjj96.lastthread`, версия — 1.0. Команда разработчика
+  (`DEVELOPMENT_TEAM`) — заглушка: перед App Store её нужно вписать в `project.yml` и собрать проект заново.
 
 ### Перед App Store
 
 Код приложения к выпуску готов; остальное делается от имени владельца:
 
 1. Аккаунт Apple Developer (99 долларов в год) и Mac с Xcode.
-2. Свой идентификатор приложения (`PRODUCT_BUNDLE_IDENTIFIER`, обратный домен, например `com.имя.lastthread`) и
-   команда (`DEVELOPMENT_TEAM`) в `project.yml`, затем `xcodegen generate` в `native/App`.
-3. Запись в App Store Connect: имя (на экране телефона сейчас «Last Thread»), категория (Games, Puzzle), анкета
+2. Команда (`DEVELOPMENT_TEAM`) в `project.yml`, затем `xcodegen generate` в `native/App`. Идентификатор приложения
+   уже свой — `io.github.hjj96.lastthread`; поменять его можно только до первой загрузки сборки.
+3. Запись в App Store Connect: имя «The Last Thread» (имена в App Store не повторяются: если занято — «The Last
+   Thread: Marionettes»), на экране телефона — «Last Thread»; категория (Games, Puzzle), анкета
    возрастного рейтинга, в разделе приватности — «Data Not Collected», как в `PrivacyInfo.xcprivacy`; снимки экрана
    для самого большого iPhone, а если iPad остаётся в `TARGETED_DEVICE_FAMILY`, то и для iPad.
 4. В Xcode: Product › Archive, затем Distribute App › App Store Connect; сначала TestFlight — проверить на своём

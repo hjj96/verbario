@@ -104,6 +104,13 @@ jobs:
           if plutil -lint "$APP/PrivacyInfo.xcprivacy" >/dev/null 2>&1; then echo "::notice title=privacy::the app has its privacy manifest"
           else echo "::error title=privacy::the app's privacy manifest (PrivacyInfo.xcprivacy) is missing or not a property list"; fi
           mkdir -p shots
+          # the icon as the asset catalog compiled it for the home screen, and the name under it
+          ICON=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName' "$APP/Info.plist" 2>/dev/null || true)
+          NAME=$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$APP/Info.plist" 2>/dev/null || true)
+          if [ "$ICON" = "AppIcon" ] && [ -f "$APP/AppIcon60x60@2x.png" ]; then
+            echo "::notice title=icon::the app has its icon; on the home screen: $NAME ($BID)"
+            sips -s format png "$APP/AppIcon60x60@2x.png" --out shots/0-icon.png >/dev/null
+          else echo "::error title=icon::the app's icon (AppIcon) is not in the app"; fi
           shot() {
             name=$1; wait=$2; shift 2
             xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
