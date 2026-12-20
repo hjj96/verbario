@@ -375,5 +375,5 @@ WebGL. Сцена укладывается внутрь безопасной з�
 Код приложения к выпуску готов; остальное делается от имени владельца на Mac и в App Store Connect — по шагам в
 `appstore/README.md`: подпись (команда в `project.yml`), запись в App Store Connect, архив и загрузка, TestFlight,
 страница магазина (тексты по-английски — `appstore/listing.md`), снимки экрана для iPhone 6.9" и iPad 13"
-(`native/tools/storeshots.sh` или артефакт `niti-store-shots` в CI), страницы поддержки и приватности
+(`native/tools/storeshots.sh` или артефакт `niti-store-shots` прогона CI для коммита с `[store]`), страницы поддержки и приватности
 (`appstore/site/lastthread/`, их место — ветка `gh-pages`).

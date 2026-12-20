@@ -83,7 +83,7 @@ No account or sign-in. The game opens on its first scene: swipe across the red t
 ## Screenshots
 
 Portrait, PNG, from the simulators at the sizes App Store Connect asks for (`niti/native/tools/storeshots.sh`, or the
-artifact `niti-store-shots` of the CI run `niti-native`):
+artifact `niti-store-shots` of a CI run `niti-native` for a commit marked `[store]`):
 
 - iPhone 6.9" — `iphone/*.png`, 1320 × 2868
 - iPad 13" — `ipad/*.png`, 2064 × 2752

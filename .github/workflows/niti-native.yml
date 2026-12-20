@@ -5,9 +5,10 @@
 # Chromium's Web Audio's, held to prints of its renders; the package must build for iOS. The
 # results come back as annotations of the check run: the toolchain, the test summary, the comparisons and any errors.
 # The app (niti/native/App) is built for the simulator and for devices (unsigned), then played on an iPhone simulator:
-# its pictures are kept as an artifact and printed into the job's log (base64, between SHOT and END lines). Then the
-# App Store's pictures are taken on a 6.9-inch iPhone and a 13-inch iPad (niti/native/tools/storeshots.sh): full size
-# in the artifact niti-store-shots, small in the log.
+# its pictures are kept as an artifact and printed into the job's log (base64, between SHOT and END lines). On request
+# (Run workflow, or [store] in the pushed commit's message) the App Store's pictures are taken too, on a 6.9-inch
+# iPhone and a 13-inch iPad (niti/native/tools/storeshots.sh; 15 to 20 minutes more, for the two simulators' first
+# boot): full size in the artifact niti-store-shots, small in the log.
 name: niti-native
 
 on:
@@ -143,10 +144,12 @@ jobs:
             echo "END $n"
           done
       - name: Pictures for the App Store
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[store]')
         run: |
           set -o pipefail
           bash niti/native/tools/storeshots.sh store build/Build/Products/Release-iphonesimulator/Niti.app 2>&1 | tee store.log
-          grep -h "^storeshots:" store.log | sed 's/^/::notice title=store::/' || true
+          grep -h "^storeshots:" store.log | sed -e '/still black/s/^/::warning title=store::/' \
+            -e '/still black/!s/^/::notice title=store::/' || true
           for f in store/*/*.png; do
             n="store-$(basename "$(dirname "$f")")-$(basename "$f" .png)"
             sips -Z 640 -s format jpeg -s formatOptions 60 "$f" --out "$RUNNER_TEMP/$n.jpg" >/dev/null
