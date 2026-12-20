@@ -113,7 +113,7 @@ extension Stage {
     for fn in world.fans {
       let ux = fn.ux, uy = fn.uy, fx = fn.x + ux * 7.5, fy = fn.y + uy * 7.5
       seg(fn.x - ux * 6, fn.y - uy * 6, fn.x + ux * 5, fn.y + uy * 5, 9)
-      S.beginPath(); S.ellipse(fx, fy, 13 * 0.6 + 1.6, 13 + 1.6, M.atan2(uy, ux), 0, PI2); S.fill()
+      S.beginPath(); S.ellipse(fx, fy, 13 * TURN + 1.6, 13 + 1.6, M.atan2(uy, ux), 0, PI2); S.fill()
     }
     for h in world.handles {
       if h.kind == "winch" || h.kind == "valve" {

@@ -22,6 +22,9 @@
   const RED = '236,47,38';
   const CATCH_T = 0.34; // the finale: how long the puppeteer's hand falls before another thread catches it
   const PI2 = Math.PI * 2;
+  // how a round thing turned to the audience is seen: its width across the turn, as a share of its height. One turn for
+  // all of them, so that they stand on one stage: the fan's guard, a hoop, a lamp's lens, a cannon's mouth
+  const TURN = 0.4;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
   // ---------- storage (per-viewer convenience only) ----------
@@ -2316,7 +2319,7 @@
   // a fan, as a desk fan seen a little from the side: a grey motor behind, a thick grey ring of a guard in front, three
   // solid blades turning inside it (light while it blows, darker while it stands) on a grey hub. It blows the way it looks
   function fanShape(g, x, y, ux, uy, live, spin) {
-    const K = 0.6, R = 13, fx = x + ux * 7.5, fy = y + uy * 7.5, ang = Math.atan2(uy, ux);
+    const K = TURN, R = 13, fx = x + ux * 7.5, fy = y + uy * 7.5, ang = Math.atan2(uy, ux);
     // on the stage it takes the light of a spot it stands in (not in the legend, which has no spots)
     const body = g === ctx ? litAt(x, y) : COL.thing;
     g.lineCap = 'round';
@@ -2362,7 +2365,7 @@
       ctx.save(); ctx.translate(c.x + sh, c.y); ctx.rotate(ang);
       ctx.lineCap = 'round'; ctx.strokeStyle = body; ctx.lineWidth = 22; line(-12, 0, c.len - 4, 0);
       ctx.fillStyle = loaded ? 'rgba(255,255,255,' + (0.1 + 0.35 * u).toFixed(3) + ')' : COL.void;
-      ctx.beginPath(); ctx.ellipse(c.len - 3, 0, 3.5, 8, 0, 0, PI2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(c.len - 3, 0, 8 * TURN, 8, 0, 0, PI2); ctx.fill();
       ctx.restore();
       ctx.fillStyle = COL.joint; ctx.beginPath(); ctx.arc(c.x, c.y, 2.2, 0, PI2); ctx.fill();
       if (c.aim) {
@@ -2516,7 +2519,7 @@
   // behind her is drawn before the puppets and the half in front after them, so that she flies through it. Waiting, it is
   // the same clean ring it will be when lit, only pale, with a breath of light inside; flown through, it lights up white,
   // glows, and stays lit
-  const HOOP_K = 0.3, WARM_RGB = [246, 243, 236], HOOP_IDLE = 0.4;
+  const HOOP_K = TURN, WARM_RGB = [246, 243, 236], HOOP_IDLE = 0.4;
   function hoopRing(x, y, r, ux, uy, front, lit, k, bloom) {
     const a = Math.atan2(uy, ux), rx = r + 1, ry = r * HOOP_K;
     if (!front) {
@@ -4348,7 +4351,7 @@
     for (const fn of world.fans) {
       const ux = fn.ux, uy = fn.uy, fx = fn.x + ux * 7.5, fy = fn.y + uy * 7.5;
       seg(fn.x - ux * 6, fn.y - uy * 6, fn.x + ux * 5, fn.y + uy * 5, 9);
-      S.beginPath(); S.ellipse(fx, fy, 13 * 0.6 + 1.6, 13 + 1.6, Math.atan2(uy, ux), 0, PI2); S.fill();
+      S.beginPath(); S.ellipse(fx, fy, 13 * TURN + 1.6, 13 + 1.6, Math.atan2(uy, ux), 0, PI2); S.fill();
     }
     world.handles.forEach((h) => {
       if (h.kind === 'winch' || h.kind === 'valve') {
@@ -5093,7 +5096,7 @@
     ctx.fillRect(x - 1, BAR, 2, 5);
     ctx.beginPath(); ctx.moveTo(x - 5, BAR + 4); ctx.lineTo(x + 5, BAR + 4); ctx.lineTo(x + 7, fy); ctx.lineTo(x - 7, fy); ctx.closePath(); ctx.fill();
     ctx.fillStyle = on > 0 ? 'rgba(' + WARM + ',' + (0.55 + 0.45 * on).toFixed(3) + ')' : GREY[1];
-    ctx.beginPath(); ctx.ellipse(x, fy, 6, 2.2, 0, 0, PI2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x, fy, 6, 6 * TURN, 0, 0, PI2); ctx.fill();
     if (on <= 0) { ctx.strokeStyle = COL.cable; ctx.lineWidth = 1; ctx.stroke(); }
     if (on > 0 && rem != null && rem < 1) {
       ctx.strokeStyle = COL.gold; ctx.lineWidth = 1.3; ctx.lineCap = 'round';
@@ -5112,7 +5115,7 @@
       ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(L.fx - 5, fy); ctx.lineTo(L.fx + 5, fy); ctx.lineTo(L.x + r, L.y); ctx.lineTo(L.x - r, L.y); ctx.closePath(); ctx.fill();
       ctx.fillStyle = COL.thing;
       ctx.beginPath(); ctx.moveTo(L.fx - 5, L.fy + 4); ctx.lineTo(L.fx + 5, L.fy + 4); ctx.lineTo(L.fx + 7, fy); ctx.lineTo(L.fx - 7, fy); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = 'rgba(' + WARM + ',1)'; ctx.beginPath(); ctx.ellipse(L.fx, fy, 6, 2.2, 0, 0, PI2); ctx.fill();
+      ctx.fillStyle = 'rgba(' + WARM + ',1)'; ctx.beginPath(); ctx.ellipse(L.fx, fy, 6, 6 * TURN, 0, 0, PI2); ctx.fill();
     }
     for (const L of defs) {
       if (!L.at) continue;

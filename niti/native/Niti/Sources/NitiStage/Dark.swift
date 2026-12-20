@@ -78,7 +78,7 @@ extension Stage {
     ctx.fillRect(x - 1, BAR_Y, 2, 5)
     ctx.beginPath(); ctx.moveTo(x - 5, BAR_Y + 4); ctx.lineTo(x + 5, BAR_Y + 4); ctx.lineTo(x + 7, fy); ctx.lineTo(x - 7, fy); ctx.closePath(); ctx.fill()
     ctx.fillStyle = on > 0 ? rgba(WARM, fixed(0.55 + 0.45 * on, 3)) : rgb(GREY[1])
-    ctx.beginPath(); ctx.ellipse(x, fy, 6, 2.2, 0, 0, PI2); ctx.fill()
+    ctx.beginPath(); ctx.ellipse(x, fy, 6, 6 * TURN, 0, 0, PI2); ctx.fill()
     if on <= 0 { ctx.strokeStyle = COL.cable; ctx.lineWidth = 1; ctx.stroke() }
     if on > 0, let rem = rem, rem < 1 {
       ctx.strokeStyle = COL.gold; ctx.lineWidth = 1.3; ctx.lineCap = .round
@@ -98,7 +98,7 @@ extension Stage {
       ctx.beginPath(); ctx.moveTo(L.fx - 5, fy); ctx.lineTo(L.fx + 5, fy); ctx.lineTo(L.x + r, L.y); ctx.lineTo(L.x - r, L.y); ctx.closePath(); ctx.fill()
       ctx.fillStyle = COL.thing
       ctx.beginPath(); ctx.moveTo(L.fx - 5, L.fy + 4); ctx.lineTo(L.fx + 5, L.fy + 4); ctx.lineTo(L.fx + 7, fy); ctx.lineTo(L.fx - 7, fy); ctx.closePath(); ctx.fill()
-      ctx.fillStyle = rgba(WARM, 1); ctx.beginPath(); ctx.ellipse(L.fx, fy, 6, 2.2, 0, 0, PI2); ctx.fill()
+      ctx.fillStyle = rgba(WARM, 1); ctx.beginPath(); ctx.ellipse(L.fx, fy, 6, 6 * TURN, 0, 0, PI2); ctx.fill()
     }
     for L in defs {
       if !L["at"].truthy { continue }

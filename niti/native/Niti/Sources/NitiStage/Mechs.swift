@@ -8,7 +8,7 @@ import NitiDraw
 extension Stage {
   // ---------- the wind machine ----------
   func fanShape(_ g: Canvas, _ x: Double, _ y: Double, _ ux: Double, _ uy: Double, _ live: Bool, _ spin: Double) {
-    let K = 0.6, R = 13.0, fx = x + ux * 7.5, fy = y + uy * 7.5, ang = M.atan2(uy, ux)
+    let K = TURN, R = 13.0, fx = x + ux * 7.5, fy = y + uy * 7.5, ang = M.atan2(uy, ux)
     // on the stage it takes the light of a spot it stands in (not in the legend, which has no spots)
     let body = g === ctx ? litAt(x, y) : COL.thing
     g.lineCap = .round
@@ -61,7 +61,7 @@ extension Stage {
       ctx.save(); ctx.translate(c.x + sh, c.y); ctx.rotate(ang)
       ctx.lineCap = .round; ctx.strokeStyle = body; ctx.lineWidth = 22; line(-12, 0, c.len - 4, 0)
       ctx.fillStyle = loaded ? rgba(255, 255, 255, fixed(0.1 + 0.35 * u, 3)) : COL.void
-      ctx.beginPath(); ctx.ellipse(c.len - 3, 0, 3.5, 8, 0, 0, PI2); ctx.fill()
+      ctx.beginPath(); ctx.ellipse(c.len - 3, 0, 8 * TURN, 8, 0, 0, PI2); ctx.fill()
       ctx.restore()
       ctx.fillStyle = COL.joint; ctx.beginPath(); ctx.arc(c.x, c.y, 2.2, 0, PI2); ctx.fill()
       if let aim = c.aim {
@@ -225,7 +225,7 @@ extension Stage {
 // behind her is drawn before the puppets and the half in front after them, so that she flies through it. Waiting, it is
 // the same clean ring it will be when lit, only pale, with a breath of light inside; flown through, it lights up white,
 // glows, and stays lit
-let HOOP_K = 0.3, WARM_RGB: [Double] = [246, 243, 236], HOOP_IDLE = 0.4
+let HOOP_K = TURN, WARM_RGB: [Double] = [246, 243, 236], HOOP_IDLE = 0.4
 
 extension Stage {
   func hoopRing(_ x: Double, _ y: Double, _ r: Double, _ ux: Double, _ uy: Double, _ front: Bool, _ lit: Double, _ k: Double,

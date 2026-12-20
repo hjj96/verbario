@@ -12,6 +12,9 @@ import NitiDraw
 typealias M = JSMath
 let PI2 = JSMath.PI * 2
 let PI = JSMath.PI
+// how a round thing turned to the audience is seen: its width across the turn, as a share of its height. One turn for
+// all of them, so that they stand on one stage: the fan's guard, a hoop, a lamp's lens, a cannon's mouth
+let TURN = 0.4
 
 @inline(__always) func smooth01(_ u0: Double) -> Double { let u = clamp(u0, 0, 1); return u * u * (3 - 2 * u) }
 
