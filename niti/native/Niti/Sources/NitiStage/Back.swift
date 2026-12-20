@@ -111,9 +111,13 @@ extension Stage {
     for hk in world.hooks where hk.state == .ready { ring(hk.x, hk.y, 4.5, 1.5) }
     for b in world.blades { bladeShape(S, b) }
     for fn in world.fans {
-      let ux = fn.ux, uy = fn.uy, fx = fn.x + ux * 7.5, fy = fn.y + uy * 7.5
-      seg(fn.x - ux * 6, fn.y - uy * 6, fn.x + ux * 5, fn.y + uy * 5, 9)
-      S.beginPath(); S.ellipse(fx, fy, 13 * TURN + 1.6, 13 + 1.6, M.atan2(uy, ux), 0, PI2); S.fill()
+      // the bellows as one outline, so that they shade the cloth evenly: the board with the leather round it, the handle
+      // and the nozzle, all turning the same way
+      fanFrame(S, fn.x, fn.y, fn.ux, fn.uy)
+      S.beginPath(); bellowsPear(S, 1.15, -6)
+      S.moveTo(-14, -2.5); S.lineTo(-21, -2.5); S.arc(-21, 0, 2.5, -PI / 2, PI / 2, true); S.lineTo(-14, 2.5); S.closePath()
+      S.moveTo(3, -2.2); S.lineTo(3, 2.2); S.lineTo(16, 1.1); S.lineTo(16, -1.1); S.closePath()
+      S.fill(); S.restore()
     }
     for h in world.handles {
       if h.kind == "winch" || h.kind == "valve" {

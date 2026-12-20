@@ -68,7 +68,7 @@ public let CHAPTERS: [Chapter] = [
           nu: "the battering sandbag; linked pairs; the double pendulum; the seesaw; buttons and gates; a floor that appears; two buttons at once; a grey cable with a lock",
           feat: "puppets and sandbags help each other: a sandbag sets a puppet swinging and opens the way, the seesaw launches, one puppet holds a wall open for another"),
   Chapter(name: "Elastic and Balloons", diary: "Elastic will bring any of them back.",
-          nu: "the elastic: a lift on an elastic, the slingshot, the rubber hook, an elastic between two puppets; the balloon pulls upward, rolls along a sloping ceiling, presses a button from below; the fan blows where it faces; the wings — off one side of the stage and back in from the other",
+          nu: "the elastic: a lift on an elastic, the slingshot, the rubber hook, an elastic between two puppets; the balloon pulls upward, rolls along a sloping ceiling, presses a button from below; the bellows blow where their nozzle points; the wings — off one side of the stage and back in from the other",
           feat: "for the first time a puppet can fly higher than where she started, or drift down slowly under a balloon parachute; a wind switched on by a button; a hatch in the ceiling"),
   Chapter(name: "The Control Bar", diary: "I’ll work them myself.",
           nu: "carriages, wheels, moving platforms and doors, the lift, a button that starts a machine; the jolt — the control bar is yanked up and the puppet flies; the carriage in your hand — lead it by the white ring, with a puppet or a hook",

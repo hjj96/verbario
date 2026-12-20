@@ -286,9 +286,10 @@ let LEGEND: [(name: String, what: String, draw: (LegendPen) -> Void)] = [
   ("Trapeze", "loop grabs", { c in c.line(28, 0, 28, 40, COL.thread, 1.4); c.line(56, 0, 56, 40, COL.thread, 1.4); c.line(24, 40, 60, 40, COL.thing, 6); c.line(42, 43, 42, 50, COL.thread, 1.4); c.ring(42, 54, 4.5, COL.thread, 1.5); }),
   ("Balance", "tips over", { c in c.line(42, 0, 30, 28, COL.thread, 1.3); c.line(42, 0, 54, 28, COL.thread, 1.3); c.line(10, 28, 74, 28, COL.thing, 5); c.line(12, 28, 12, 50, COL.thread, 1.3); c.dot(12, 58, 8, COL.thing); c.line(72, 28, 72, 40, COL.thread, 1.3); c.pup(72, 40); }),
   ("Wind", "blows ahead", { c in
-      // a fan on its rod, and streaks of wind coming from it
-      c.line(18, 0, 18, 33, COL.bar, 3);
-      c.fan(18, 38, 1, 0);
+      // the bellows on their rod, and streaks of wind coming from the nozzle
+      let hg = fanHang(27, 38, 1, 0)
+      c.line(hg.x, 0, hg.x, hg.y, COL.bar, 3);
+      c.fan(27, 38, 1, 0);
       for q: [Double] in [[42, 30], [56, 40], [46, 46], [64, 32], [70, 48]] { let x = q[0], y = q[1]; c.line(x, y, x + 10, y, "rgba(242,238,236,0.45)", 1.1) }
     }),
   ("Water & tap", "they float", { c in

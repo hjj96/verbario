@@ -7,22 +7,32 @@ import NitiDraw
 
 extension Stage {
   // ---------- the wind machine ----------
+  // a pair of bellows hung from the bar by its neck, its board turned to the audience and its nozzle pointing the way it
+  // blows: the pear of the board with a carved panel and a handle, and the folded leather showing round its rim. While it
+  // blows, the leather swells and falls and is light; standing still, it is darker (fanFrame, fanHang and bellowsPear
+  // are at the end of this file)
   func fanShape(_ g: Canvas, _ x: Double, _ y: Double, _ ux: Double, _ uy: Double, _ live: Bool, _ spin: Double) {
-    let K = TURN, R = 13.0, fx = x + ux * 7.5, fy = y + uy * 7.5, ang = M.atan2(uy, ux)
     // on the stage it takes the light of a spot it stands in (not in the legend, which has no spots)
     let body = g === ctx ? litAt(x, y) : COL.thing
-    g.lineCap = .round
-    g.strokeStyle = body; g.lineWidth = 9
-    g.beginPath(); g.moveTo(x - ux * 6, y - uy * 6); g.lineTo(x + ux * 5, y + uy * 5); g.stroke()
-    g.fillStyle = COL.faint; g.strokeStyle = body; g.lineWidth = 3.2
-    g.beginPath(); g.ellipse(fx, fy, R * K, R, ang, 0, PI2); g.fill(); g.stroke()
-    g.save(); g.translate(fx, fy); g.rotate(ang); g.scale(K, 1)
-    g.fillStyle = live ? COL.light : COL.cable
-    for j in 0..<3 {
-      g.save(); g.rotate(spin + (Double(j) * PI2) / 3); g.beginPath(); g.ellipse(0, -R * 0.45, R * 0.24, R * 0.4, 0, 0, PI2); g.fill(); g.restore()
-    }
+    // how far the leather shows round the board: it breathes while the bellows blow
+    let m = live ? 0.8 + 1.3 * (0.5 + 0.5 * M.cos(spin * 0.45)) : 1.3
+    fanFrame(g, x, y, ux, uy)
+    g.lineCap = .round; g.lineJoin = .round
+    // the handle behind the board, with a hole through it
+    g.strokeStyle = body; g.lineWidth = 5
+    g.beginPath(); g.moveTo(-14, 0); g.lineTo(-21, 0); g.stroke()
+    g.fillStyle = COL.faint; g.beginPath(); g.arc(-21, 0, 1.1, 0, PI2); g.fill()
+    // the leather round the rim, its folds marked; the board over it, and the panel carved in the board
+    g.lineWidth = 2 * m; g.strokeStyle = live ? COL.light : COL.cable
+    g.beginPath(); bellowsPear(g, 1, -6); g.stroke()
+    g.setLineDash([1.1, 1.6]); g.strokeStyle = COL.thing; g.stroke(); g.setLineDash([])
+    g.fillStyle = body; g.fill()
+    g.strokeStyle = COL.bar; g.lineWidth = 0.8; g.beginPath(); bellowsPear(g, 0.62, -7.5); g.stroke()
+    // the nozzle and its collar
+    g.fillStyle = COL.cable
+    g.beginPath(); g.moveTo(3, -2.2); g.lineTo(16, -1.1); g.lineTo(16, 1.1); g.lineTo(3, 2.2); g.closePath(); g.fill()
+    g.fillStyle = body; g.beginPath(); g.ellipse(4.2, 0, 1.6, 3.2, 0, 0, PI2); g.fill()
     g.restore()
-    g.fillStyle = body; g.beginPath(); g.arc(fx, fy, 2.6, 0, PI2); g.fill()
   }
   func drawFans(_ t: Double, _ snap: Snap?) {
     guard on("drawFans") else { return }
@@ -41,7 +51,8 @@ extension Stage {
           line(x, y, x + ux * 16, y + uy * 16)
         }
       }
-      ctx.strokeStyle = COL.bar; ctx.lineWidth = 3; line(fn.x, BAR_Y, fn.x, fn.y - 4.5)
+      let hg = fanHang(fn.x, fn.y, ux, uy)
+      ctx.strokeStyle = COL.bar; ctx.lineWidth = 3; line(hg.x, BAR_Y, hg.x, hg.y)
       fanShape(ctx, fn.x, fn.y, ux, uy, live, live && !reduced ? t * 13 : 0.5)
     }
   }
@@ -440,4 +451,29 @@ extension Stage {
     ctx.fillStyle = COL.light; ctx.beginPath(); ctx.arc(h.x, h.y, 4, 0, PI2); ctx.fill()
     knob(h, k, kn)
   }
+}
+
+// ---------- the bellows' own frame and outline (the stage, its shadow on the cloth and the legend draw with them) ----------
+
+/// the frame the bellows are drawn in: x the way they blow, y across; blowing to the left, they are turned over, not
+/// upside down. It saves the canvas: the caller restores it
+func fanFrame(_ g: Canvas, _ x: Double, _ y: Double, _ ux: Double, _ uy: Double) {
+  g.save(); g.translate(x, y)
+  if ux < -1e-6 { g.scale(-1, 1); g.rotate(M.atan2(uy, -ux)) } else { g.rotate(M.atan2(uy, ux)) }
+}
+/// where the stalk from the bar meets the bellows: the top of the neck
+func fanHang(_ x: Double, _ y: Double, _ ux: Double, _ uy: Double) -> (x: Double, y: Double) {
+  let ex = ux < -1e-6 ? uy : -uy, ey = ux < -1e-6 ? -ux : ux
+  return (x + ux - ex * 3.4, y + uy - ey * 3.4)
+}
+/// the outline of the board: its neck at x 4, its round back at x -16.2; scaled by s about x cx (a subpath, no
+/// beginPath, so that the shadow can join it to others)
+func bellowsPear(_ g: Canvas, _ s: Double, _ cx: Double) {
+  let X = { (v: Double) in cx + (v - cx) * s }, Y = { (v: Double) in v * s }
+  g.moveTo(X(4), Y(-2.4))
+  g.bezierCurveTo(X(-1), Y(-2.8), X(-2.5), Y(-8.6), X(-8.5), Y(-8.6))
+  g.bezierCurveTo(X(-13.5), Y(-8.6), X(-16.2), Y(-5), X(-16.2), Y(0))
+  g.bezierCurveTo(X(-16.2), Y(5), X(-13.5), Y(8.6), X(-8.5), Y(8.6))
+  g.bezierCurveTo(X(-2.5), Y(8.6), X(-1), Y(2.8), X(4), Y(2.4))
+  g.closePath()
 }

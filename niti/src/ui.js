@@ -23,7 +23,7 @@
   const CATCH_T = 0.34; // the finale: how long the puppeteer's hand falls before another thread catches it
   const PI2 = Math.PI * 2;
   // how a round thing turned to the audience is seen: its width across the turn, as a share of its height. One turn for
-  // all of them, so that they stand on one stage: the fan's guard, a hoop, a lamp's lens, a cannon's mouth
+  // all of them, so that they stand on one stage: a hoop, a lamp's lens, a cannon's mouth
   const TURN = 0.4;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -2314,24 +2314,53 @@
     }
   }
 
-  // a wind machine hangs from the bar on a stalk: a grey drum with a horn that flares the way it blows; inside the mouth a
-  // fan spins (a blur of blades while it blows); light streaks run out of the horn along its wind, fading where it fades
-  // a fan, as a desk fan seen a little from the side: a grey motor behind, a thick grey ring of a guard in front, three
-  // solid blades turning inside it (light while it blows, darker while it stands) on a grey hub. It blows the way it looks
+  // a wind machine: a pair of bellows hung from the bar by its neck, its board turned to the audience and its nozzle
+  // pointing the way it blows: the pear of the board with a carved panel and a handle, and the folded leather showing
+  // round its rim. While it blows, the leather swells and falls and is light; standing still, it is darker. The bellows
+  // are drawn in a frame of their own: x the way they blow, y across; blowing to the left, they are turned over, not
+  // upside down
+  function fanFrame(g, x, y, ux, uy) {
+    g.save(); g.translate(x, y);
+    if (ux < -1e-6) { g.scale(-1, 1); g.rotate(Math.atan2(uy, -ux)); } else g.rotate(Math.atan2(uy, ux));
+  }
+  // where the stalk from the bar meets the bellows: the top of the neck
+  function fanHang(x, y, ux, uy) {
+    const ex = ux < -1e-6 ? uy : -uy, ey = ux < -1e-6 ? -ux : ux;
+    return [x + ux - ex * 3.4, y + uy - ey * 3.4];
+  }
+  // the outline of the board: its neck at x 4, its round back at x -16.2; scaled by s about x cx (a subpath, no
+  // beginPath, so that the shadow can join it to others)
+  function bellowsPear(g, s, cx) {
+    const X = (v) => cx + (v - cx) * s, Y = (v) => v * s;
+    g.moveTo(X(4), Y(-2.4));
+    g.bezierCurveTo(X(-1), Y(-2.8), X(-2.5), Y(-8.6), X(-8.5), Y(-8.6));
+    g.bezierCurveTo(X(-13.5), Y(-8.6), X(-16.2), Y(-5), X(-16.2), Y(0));
+    g.bezierCurveTo(X(-16.2), Y(5), X(-13.5), Y(8.6), X(-8.5), Y(8.6));
+    g.bezierCurveTo(X(-2.5), Y(8.6), X(-1), Y(2.8), X(4), Y(2.4));
+    g.closePath();
+  }
   function fanShape(g, x, y, ux, uy, live, spin) {
-    const K = TURN, R = 13, fx = x + ux * 7.5, fy = y + uy * 7.5, ang = Math.atan2(uy, ux);
     // on the stage it takes the light of a spot it stands in (not in the legend, which has no spots)
     const body = g === ctx ? litAt(x, y) : COL.thing;
-    g.lineCap = 'round';
-    g.strokeStyle = body; g.lineWidth = 9;
-    g.beginPath(); g.moveTo(x - ux * 6, y - uy * 6); g.lineTo(x + ux * 5, y + uy * 5); g.stroke();
-    g.fillStyle = COL.faint; g.strokeStyle = body; g.lineWidth = 3.2;
-    g.beginPath(); g.ellipse(fx, fy, R * K, R, ang, 0, PI2); g.fill(); g.stroke();
-    g.save(); g.translate(fx, fy); g.rotate(ang); g.scale(K, 1);
-    g.fillStyle = live ? COL.light : COL.cable;
-    for (let j = 0; j < 3; j++) { g.save(); g.rotate(spin + (j * PI2) / 3); g.beginPath(); g.ellipse(0, -R * 0.45, R * 0.24, R * 0.4, 0, 0, PI2); g.fill(); g.restore(); }
+    // how far the leather shows round the board: it breathes while the bellows blow
+    const m = live ? 0.8 + 1.3 * (0.5 + 0.5 * Math.cos(spin * 0.45)) : 1.3;
+    fanFrame(g, x, y, ux, uy);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    // the handle behind the board, with a hole through it
+    g.strokeStyle = body; g.lineWidth = 5;
+    g.beginPath(); g.moveTo(-14, 0); g.lineTo(-21, 0); g.stroke();
+    g.fillStyle = COL.faint; g.beginPath(); g.arc(-21, 0, 1.1, 0, PI2); g.fill();
+    // the leather round the rim, its folds marked; the board over it, and the panel carved in the board
+    g.lineWidth = 2 * m; g.strokeStyle = live ? COL.light : COL.cable;
+    g.beginPath(); bellowsPear(g, 1, -6); g.stroke();
+    g.setLineDash([1.1, 1.6]); g.strokeStyle = COL.thing; g.stroke(); g.setLineDash([]);
+    g.fillStyle = body; g.fill();
+    g.strokeStyle = COL.bar; g.lineWidth = 0.8; g.beginPath(); bellowsPear(g, 0.62, -7.5); g.stroke();
+    // the nozzle and its collar
+    g.fillStyle = COL.cable;
+    g.beginPath(); g.moveTo(3, -2.2); g.lineTo(16, -1.1); g.lineTo(16, 1.1); g.lineTo(3, 2.2); g.closePath(); g.fill();
+    g.fillStyle = body; g.beginPath(); g.ellipse(4.2, 0, 1.6, 3.2, 0, 0, PI2); g.fill();
     g.restore();
-    g.fillStyle = body; g.beginPath(); g.arc(fx, fy, 2.6, 0, PI2); g.fill();
   }
   function drawFans(t, on) {
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -2348,7 +2377,8 @@
           line(x, y, x + ux * 16, y + uy * 16);
         }
       }
-      ctx.strokeStyle = COL.bar; ctx.lineWidth = 3; line(fn.x, BAR, fn.x, fn.y - 4.5);
+      const hg = fanHang(fn.x, fn.y, ux, uy);
+      ctx.strokeStyle = COL.bar; ctx.lineWidth = 3; line(hg[0], BAR, hg[0], hg[1]);
       fanShape(ctx, fn.x, fn.y, ux, uy, live, live && !reduced ? t * 13 : 0.5);
     });
   }
@@ -4349,9 +4379,13 @@
     for (const hk of world.hooks) if (hk.state === 'ready') ring(hk.x, hk.y, 4.5, 1.5);
     for (const b of world.blades) bladeShape(S, b);
     for (const fn of world.fans) {
-      const ux = fn.ux, uy = fn.uy, fx = fn.x + ux * 7.5, fy = fn.y + uy * 7.5;
-      seg(fn.x - ux * 6, fn.y - uy * 6, fn.x + ux * 5, fn.y + uy * 5, 9);
-      S.beginPath(); S.ellipse(fx, fy, 13 * TURN + 1.6, 13 + 1.6, Math.atan2(uy, ux), 0, PI2); S.fill();
+      // the bellows as one outline, so that they shade the cloth evenly: the board with the leather round it, the handle
+      // and the nozzle, all turning the same way
+      fanFrame(S, fn.x, fn.y, fn.ux, fn.uy);
+      S.beginPath(); bellowsPear(S, 1.15, -6);
+      S.moveTo(-14, -2.5); S.lineTo(-21, -2.5); S.arc(-21, 0, 2.5, -Math.PI / 2, Math.PI / 2, true); S.lineTo(-14, 2.5); S.closePath();
+      S.moveTo(3, -2.2); S.lineTo(3, 2.2); S.lineTo(16, 1.1); S.lineTo(16, -1.1); S.closePath();
+      S.fill(); S.restore();
     }
     world.handles.forEach((h) => {
       if (h.kind === 'winch' || h.kind === 'valve') {
@@ -5184,7 +5218,7 @@
     { name: 'Hooks', diary: 'They fall on their own. I’ll hang hooks — let them hang again.', nu: 'a hook on a thread that catches a free puppet; the peg; a hook under a shelf; the trapeze — a bar on threads with a loop beneath; and the glass puppet, who breaks in a long fall', feat: 'a hook brakes the flight and chooses the path; changes from hook to hook, a leap from pendulum to trapeze; a hook lets the glass puppet down gently; the first stages wider than the screen' },
     { name: 'Trampolines', diary: 'I’ll make the floor soft. Let them bounce back to me.', nu: 'the trampoline; the golden string — pull it back and let go, and it throws the puppet across itself; a grey ledge on golden springs; the hoop, which shows the way and lights up when she flies through it', feat: 'the deeper you pull, the farther the string throws: toss a puppet to a hook, onto a trampoline or onto another string; a throw on a tether; two puppets crossing in the air; a soft throw for the glass one; three strings in a row over the abyss' },
     { name: 'Together', diary: 'I’ll tie them together — let them drag each other down.', nu: 'the battering sandbag; linked pairs; the double pendulum; the seesaw; buttons and gates; a floor that appears; two buttons at once; a grey cable with a lock', feat: 'puppets and sandbags help each other: a sandbag sets a puppet swinging and opens the way, the seesaw launches, one puppet holds a wall open for another' },
-    { name: 'Elastic and Balloons', diary: 'Elastic will bring any of them back.', nu: 'the elastic: a lift on an elastic, the slingshot, the rubber hook, an elastic between two puppets; the balloon pulls upward, rolls along a sloping ceiling, presses a button from below; the fan blows where it faces; the wings — off one side of the stage and back in from the other', feat: 'for the first time a puppet can fly higher than where she started, or drift down slowly under a balloon parachute; a wind switched on by a button; a hatch in the ceiling' },
+    { name: 'Elastic and Balloons', diary: 'Elastic will bring any of them back.', nu: 'the elastic: a lift on an elastic, the slingshot, the rubber hook, an elastic between two puppets; the balloon pulls upward, rolls along a sloping ceiling, presses a button from below; the bellows blow where their nozzle points; the wings — off one side of the stage and back in from the other', feat: 'for the first time a puppet can fly higher than where she started, or drift down slowly under a balloon parachute; a wind switched on by a button; a hatch in the ceiling' },
     { name: 'The Control Bar', diary: 'I’ll work them myself.', nu: 'carriages, wheels, moving platforms and doors, the lift, a button that starts a machine; the jolt — the control bar is yanked up and the puppet flies; the carriage in your hand — lead it by the white ring, with a puppet or a hook', feat: 'the stage moves by itself: aim at a moving target and catch the rhythm; leaps from wheel to wheel and from wheel to string; a round dance of three puppets on one wheel' },
     { name: 'Pulleys and Water', diary: 'I’ll hang them on counterweights. I’ll pour in water. What is heavy sinks and does not let go.', nu: 'a rope over a wheel, the counterweight sandbag, two puppets on one rope, two ropes at once; the rigging — a ledge on ropes you pull yourself by the white ring; the winch — turn the handle and it winds the thread; water and the tap — each quarter turn raises or lowers the water by one mark; and a sandbag with a hole, lighter as the sand runs out', feat: 'solutions by weight: the heavier side does the lifting, and in water the puppet floats while the sandbag sinks; a door under water won’t open, and a puppet swims to a ledge at the waterline by herself; wind over water; the pulley paired with a rubber hook, a linked pair, a parachute and a window that closes' },
     { name: 'Scissors', diary: 'No hand can break a grey cable.', nu: 'scissors on a button; grey cables, cut only by a machine; the greying thread — grey creeps down from the bar and the thread turns to cable', feat: 'levels as machines: a sandbag, a friend or a balloon closes the scissors at the right moment; scissors together with an elastic, a counterweight and a second pair of scissors; a race against the grey — be quick before the thread turns to cable' },
@@ -5254,9 +5288,10 @@
     ['Trapeze', 'loop grabs', (c) => { c.line(28, 0, 28, 40, COL.thread, 1.4); c.line(56, 0, 56, 40, COL.thread, 1.4); c.line(24, 40, 60, 40, COL.thing, 6); c.line(42, 43, 42, 50, COL.thread, 1.4); c.ring(42, 54, 4.5, COL.thread, 1.5); }],
     ['Balance', 'tips over', (c) => { c.line(42, 0, 30, 28, COL.thread, 1.3); c.line(42, 0, 54, 28, COL.thread, 1.3); c.line(10, 28, 74, 28, COL.thing, 5); c.line(12, 28, 12, 50, COL.thread, 1.3); c.dot(12, 58, 8, COL.thing); c.line(72, 28, 72, 40, COL.thread, 1.3); c.pup(72, 40); }],
     ['Wind', 'blows ahead', (c) => {
-      // a fan on its rod, and streaks of wind coming from it
-      c.line(18, 0, 18, 33, COL.bar, 3);
-      c.fan(18, 38, 1, 0);
+      // the bellows on their rod, and streaks of wind coming from the nozzle
+      const hg = fanHang(27, 38, 1, 0);
+      c.line(hg[0], 0, hg[0], hg[1], COL.bar, 3);
+      c.fan(27, 38, 1, 0);
       for (const [x, y] of [[42, 30], [56, 40], [46, 46], [64, 32], [70, 48]]) c.line(x, y, x + 10, y, 'rgba(242,238,236,0.45)', 1.1);
     }],
     ['Water &amp; tap', 'they float', (c) => {
