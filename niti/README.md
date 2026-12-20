@@ -351,7 +351,11 @@ WebGL. Сцена укладывается внутрь безопасной з�
   раскрыты), `-NitiSeed YES` (прогресс из плана `ProgrammeTests`:
   пять актов начаты, у трёх есть новое), `-NitiDemo cut` (разрез на первом уровне),
   `-NitiDemo next` (следующая сцена через полторы секунды, с выходом занавеса даже при `-NitiNoIntro`: с последней сцены
-  акта занавес закрывается и открывается снова), `-NitiFlat YES`
+  акта занавес закрывается и открывается снова), `-NitiDemo solve` (сцена сама играет эталонное решение уровня — каждое
+  действие в свой момент часов мира, как в проверках движка; `Stage.script`), `-NitiHold T` (мир останавливается на
+  T-й секунде своих часов, свет и бархат живут дальше; `Stage.holdAt`) — так `native/tools/storeshots.sh` снимает
+  кадры для App Store, одинаковые при каждом запуске (тест `testScriptAndHold`: решения семи уровней этих кадров,
+  сыгранные сценой, побеждают), `-NitiFlat YES`
   (свет и занавес без GPU), `-NitiStats YES` (время кадра в stderr раз в две секунды).
 - `PrivacyInfo.xcprivacy` — манифест приватности для App Store: приложение ни за кем не следит и ничего не собирает; из
   API, для которых Apple спрашивает причину, оно берёт `UserDefaults` (свой прогресс и настройки, причина CA92.1) и
@@ -368,14 +372,8 @@ WebGL. Сцена укладывается внутрь безопасной з�
 
 ### Перед App Store
 
-Код приложения к выпуску готов; остальное делается от имени владельца:
-
-1. Аккаунт Apple Developer (99 долларов в год) и Mac с Xcode.
-2. Команда (`DEVELOPMENT_TEAM`) в `project.yml`, затем `xcodegen generate` в `native/App`. Идентификатор приложения
-   уже свой — `io.github.hjj96.lastthread`; поменять его можно только до первой загрузки сборки.
-3. Запись в App Store Connect: имя «The Last Thread» (имена в App Store не повторяются: если занято — «The Last
-   Thread: Marionettes»), на экране телефона — «Last Thread»; категория (Games, Puzzle), анкета
-   возрастного рейтинга, в разделе приватности — «Data Not Collected», как в `PrivacyInfo.xcprivacy`; снимки экрана
-   для самого большого iPhone, а если iPad остаётся в `TARGETED_DEVICE_FAMILY`, то и для iPad.
-4. В Xcode: Product › Archive, затем Distribute App › App Store Connect; сначала TestFlight — проверить на своём
-   телефоне, потом отправить на проверку Apple.
+Код приложения к выпуску готов; остальное делается от имени владельца на Mac и в App Store Connect — по шагам в
+`appstore/README.md`: подпись (команда в `project.yml`), запись в App Store Connect, архив и загрузка, TestFlight,
+страница магазина (тексты по-английски — `appstore/listing.md`), снимки экрана для iPhone 6.9" и iPad 13"
+(`native/tools/storeshots.sh` или артефакт `niti-store-shots` в CI), страницы поддержки и приватности
+(`appstore/site/lastthread/`, их место — ветка `gh-pages`).

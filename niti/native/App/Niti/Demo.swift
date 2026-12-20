@@ -12,6 +12,9 @@
 //   -NitiDemo cut     a finger cuts across the stage 1.5 s in (on the first level: the cut that frees her)
 //   -NitiDemo next    the next scene is called 1.5 s in, the curtain call on even with -NitiNoIntro (from the last
 //                     scene of an act: the curtain closes and opens again)
+//   -NitiDemo solve   the level's own solution is played, each action at its time on the world's clock
+//   -NitiHold T       the world stops at T s of its clock (with -NitiDemo solve: a moment of the solution, for the
+//                     pictures of the store; storeshots.sh takes them)
 //   -NitiStats YES    how long a frame takes, every 2 s, on stderr
 //   -NitiFlat YES     no back of the stage on the GPU: the stage draws its own (flat) light and curtain on its canvas
 
@@ -28,6 +31,7 @@ final class Demo {
   let unfold: Bool
   let seed: Bool
   let act: String?
+  let hold: Double?
   let stats: Bool
   let flat: Bool
   private var t0 = -1.0
@@ -46,6 +50,7 @@ final class Demo {
     unfold = d.bool(forKey: "NitiUnfold")
     seed = d.bool(forKey: "NitiSeed")
     act = d.string(forKey: "NitiDemo")
+    hold = d.object(forKey: "NitiHold") != nil ? d.double(forKey: "NitiHold") : nil
     stats = d.bool(forKey: "NitiStats")
     flat = d.bool(forKey: "NitiFlat")
   }
@@ -72,7 +77,12 @@ final class Demo {
 
   /// before each frame of the play (its time in ms)
   func tick(_ ms: Double, _ game: Game) {
-    if t0 < 0 { t0 = ms }
+    if t0 < 0 {
+      t0 = ms
+      // before the first frame, while the world's clock is at naught
+      game.stage.holdAt = hold
+      if act == "solve" { game.stage.script = game.stage.level["solution"].items.map { (t: $0[0].num ?? 0, ids: $0[1].items) } }
+    }
     let t = (ms - t0) / 1000
     if act == "cut" {
       // a swipe across the thread of the first level, from left to right, over three frames

@@ -5,7 +5,9 @@
 # Chromium's Web Audio's, held to prints of its renders; the package must build for iOS. The
 # results come back as annotations of the check run: the toolchain, the test summary, the comparisons and any errors.
 # The app (niti/native/App) is built for the simulator and for devices (unsigned), then played on an iPhone simulator:
-# its pictures are kept as an artifact and printed into the job's log (base64, between SHOT and END lines).
+# its pictures are kept as an artifact and printed into the job's log (base64, between SHOT and END lines). Then the
+# App Store's pictures are taken on a 6.9-inch iPhone and a 13-inch iPad (niti/native/tools/storeshots.sh): full size
+# in the artifact niti-store-shots, small in the log.
 name: niti-native
 
 on:
@@ -140,12 +142,31 @@ jobs:
             base64 -i "shots/$n.jpg" -b 100
             echo "END $n"
           done
+      - name: Pictures for the App Store
+        run: |
+          set -o pipefail
+          bash niti/native/tools/storeshots.sh store build/Build/Products/Release-iphonesimulator/Niti.app 2>&1 | tee store.log
+          grep -h "^storeshots:" store.log | sed 's/^/::notice title=store::/' || true
+          for f in store/*/*.png; do
+            n="store-$(basename "$(dirname "$f")")-$(basename "$f" .png)"
+            sips -Z 640 -s format jpeg -s formatOptions 60 "$f" --out "$RUNNER_TEMP/$n.jpg" >/dev/null
+            echo "SHOT $n"
+            base64 -i "$RUNNER_TEMP/$n.jpg" -b 100
+            echo "END $n"
+          done
       - name: Pictures
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: niti-app-shots
           path: shots
+          if-no-files-found: ignore
+      - name: The App Store's pictures, full size
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: niti-store-shots
+          path: store
           if-no-files-found: ignore
       - name: Results as annotations
         if: always()

@@ -62,6 +62,11 @@ public final class Stage {
   public var lessons: Set<String> = []
   /// the last-try ghost is wanted
   public var ghostOn = true
+  /// for the app's demos (the pictures for the store): actions to make at set times of the world's clock, as a level's
+  /// solution writes them, each made just before the step at or after its time (as the checks play a solution)
+  public var script: [(t: Double, ids: [J])] = []
+  /// for the app's demos: the world stops at this time of its clock (the play holds still; the light goes on)
+  public var holdAt: Double? = nil
 
   // ---------- the levels and the play ----------
   public let levels: [J]
@@ -429,6 +434,14 @@ public final class Stage {
     wantDrape(e)
   }
 
+  /// a player's action as a solution writes it (a string's id, "h<k>", "m", "r<k>=v" and the rest: World.cutAction),
+  /// with what follows a cut made by hand
+  @discardableResult public func play(_ id: J) -> Bool {
+    guard state == .play, world.cutAction(id) else { return false }
+    onFirstCut(); handleEvents()
+    return true
+  }
+
   func onFirstCut() {
     if firstCut { return }
     firstCut = true
@@ -480,6 +493,8 @@ public final class Stage {
         acc += dtReal * timeScale
         var n = 0
         while acc >= DT && n < 10 {
+          if let h = holdAt, world.t >= h { acc = 0; break }
+          while let a = script.first, world.t >= a.t { script.removeFirst(); for id in a.ids { play(id) } }
           world.step(); acc -= DT; n += 1
           handleEvents()
           if let r = rec, world.n % REC_EVERY == 0 && r.frames.count < REC_MAX && state != .won { r.frames.append(snap(world)) }

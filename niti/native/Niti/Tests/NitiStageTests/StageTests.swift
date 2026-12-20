@@ -72,6 +72,29 @@ final class StageTests: XCTestCase {
     XCTAssertEqual(Saved(kv).best[id], r.got)
   }
 
+  /// the pictures for the store (the app's -NitiDemo solve and -NitiHold): the stage plays a level's own solution, each
+  /// action at its time on the world's clock, and frees them; and it holds the world still at a time
+  func testScriptAndHold() {
+    let s = makeStage()
+    var t = 0.0
+    let solution = { s.level["solution"].items.map { (t: $0[0].num ?? 0, ids: $0[1].items) } }
+    for i in [0, 50, 66, 74, 96, 108, 119] {
+      s.load(i)
+      s.script = solution()
+      var f = 0
+      while s.state != .won && f < 60 * 14 { s.frame(t); t += 1000 / 60; f += 1 }
+      XCTAssertEqual(s.state, .won, "level \(i): its solution, played by the stage, frees them")
+      XCTAssertTrue(s.script.isEmpty)
+    }
+    s.load(66)
+    s.script = solution(); s.holdAt = 1.6
+    for _ in 0..<240 { s.frame(t); t += 1000 / 60 }
+    XCTAssertGreaterThanOrEqual(s.world.t, 1.6 - 1e-9)
+    XCTAssertLessThan(s.world.t, 1.6 + 1.0 / 120 + 1e-9, "the world stops at the step that reaches the hold")
+    XCTAssertEqual(s.state, .play)
+    s.holdAt = nil
+  }
+
   func testWords() {
     XCTAssertEqual(sparksWords(3, 3), "all sparks")
     XCTAssertEqual(sparksWords(1, 1), "the spark")
